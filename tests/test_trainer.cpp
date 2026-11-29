@@ -560,6 +560,53 @@ static void test_league_value_off() {
     std::printf("test_league_value_off passed\n");
 }
 
+// league_random_value keeps the value targets of league games against a
+// random member, though league_value is off; network members stay masked.
+static void test_league_random_value() {
+    const std::string dir = freshDir("league_random_value");
+    RunConfig c = leagueConfig();
+    c.leagueValue = false;
+    c.leagueRandomValue = true;
+    c.generations = 3;
+    Trainer t = Trainer::startNew(c, dir);
+    t.runGeneration();   // every member random: all 8 games train the value
+    assert(t.replay().games() == 8);
+    for (int i = 0; i < 8; ++i) assert(t.replay().game(i).trainValue);
+    t.runGeneration();   // two strikes: one slot now holds gen 1
+    int member = -1;
+    for (int s = 0; s < 2; ++s)
+        if (!t.league()[s].isRandom()) member = s;
+    assert(member >= 0);
+    t.runGeneration();   // the pre-advance league: the member's games are masked, the random one's are not
+    const int base = t.replay().games() - 8;
+    for (int i = 0; i < 4; ++i) assert(t.replay().game(base + i).trainValue);   // self-play
+    for (int k = 0; k < 4; ++k) assert(t.replay().game(base + 4 + k).trainValue == (k / 2 != member));
+    std::printf("test_league_random_value passed\n");
+}
+
+// league_random_slots on resume: network members in the pinned slots become
+// the random bot again, and stay so.
+static void test_league_random_slots_resume() {
+    const std::string dir = freshDir("league_random_slots");
+    RunConfig c = leagueConfig();
+    c.generations = 2;
+    Trainer t = Trainer::startNew(c, dir);
+    t.run();   // two strikes: one slot holds gen 1
+    int held = -1;
+    for (int s = 0; s < 2; ++s)
+        if (!t.league()[s].isRandom()) held = s;
+    assert(held >= 0 && t.league()[held].generation == 1);
+    {
+        Trainer same = Trainer::resume(dir, {});   // off: the league is as saved
+        assert(same.league()[held].generation == 1);
+    }
+    Trainer r = Trainer::resume(dir, {"league_random_slots=" + std::to_string(held + 1), "generations=3"});
+    for (int s = 0; s <= held; ++s) assert(r.league()[s].isRandom() && !r.league()[s].beatenLastGeneration);
+    r.runGeneration();
+    for (int s = 0; s <= held; ++s) assert(r.league()[s].isRandom());
+    std::printf("test_league_random_slots_resume passed\n");
+}
+
 static void test_league_size_fixed_on_resume() {
     const std::string dir = freshDir("league_fixed");
     Trainer::startNew(leagueConfig(), dir);
@@ -685,6 +732,8 @@ int main() {
     test_league_resume_matches_uninterrupted();
     test_league_no_games();
     test_league_value_off();
+    test_league_random_value();
+    test_league_random_slots_resume();
     test_league_size_fixed_on_resume();
     test_league_missing_checkpoint();
     test_league_state_versions();

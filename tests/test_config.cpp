@@ -24,7 +24,8 @@ static bool sameConfig(const RunConfig& a, const RunConfig& b) {
            a.rolloutBotSimulations == b.rolloutBotSimulations && a.sgfPerGeneration == b.sgfPerGeneration &&
            a.leagueSize == b.leagueSize && a.leagueFraction == b.leagueFraction &&
            a.leagueReplaceScore == b.leagueReplaceScore && a.leagueMinGames == b.leagueMinGames &&
-           a.leagueValue == b.leagueValue && a.leagueNetworkWins == b.leagueNetworkWins && a.leagueResetOnReplace == b.leagueResetOnReplace && a.noPassBefore == b.noPassBefore;
+           a.leagueValue == b.leagueValue && a.leagueNetworkWins == b.leagueNetworkWins && a.leagueResetOnReplace == b.leagueResetOnReplace &&
+           a.leagueRandomSlots == b.leagueRandomSlots && a.leagueRandomValue == b.leagueRandomValue && a.noPassBefore == b.noPassBefore;
 }
 
 static void test_defaults_round_trip() {
@@ -34,6 +35,7 @@ static void test_defaults_round_trip() {
     c.seed = 18446744073709551615ULL; c.komi = 7.5f; c.lrInit = 0.0123457f; c.weightDecay = 1e-5f;
     c.dirichletScale = 0.3f; c.backend = "naive"; c.rewardHead = true; c.symmetryAugment = true;
     c.maxMoves = 77; c.boardSize = 9; c.leagueNetworkWins = 1; c.leagueResetOnReplace = false;
+    c.leagueRandomSlots = 2; c.leagueRandomValue = true;
     assert(sameConfig(parseConfigString(configToString(c)), c));
     assert(d.resolvedMaxMoves() == 50 && c.resolvedMaxMoves() == 77);
     std::printf("test_defaults_round_trip passed\n");
@@ -174,6 +176,35 @@ static void test_league_keys() {
     for (const std::string& k : architectureKeys()) assert(k != "league_reset_on_replace");
     applyOverride(nw, "league_network_wins=2");
     assert(nw.leagueNetworkWins == 2);
+    // league_random_slots / league_random_value: defaults, parse, round-trip, not architecture keys.
+    assert(d.leagueRandomSlots == 0 && !d.leagueRandomValue);
+    assert(text.find("league_random_slots = 0\n") != std::string::npos);
+    assert(text.find("league_random_value = false\n") != std::string::npos);
+    RunConfig rs = parseConfigString("league_size = 3\nleague_random_slots = 2\nleague_random_value = true\n");
+    assert(rs.leagueRandomSlots == 2 && rs.leagueRandomValue);
+    validate(rs);
+    assert(configToString(rs).find("league_random_slots = 2\n") != std::string::npos);
+    assert(configToString(rs).find("league_random_value = true\n") != std::string::npos);
+    assert(sameConfig(parseConfigString(configToString(rs)), rs));
+    applyOverride(rs, "league_random_slots=3");
+    applyOverride(rs, "league_random_value=false");
+    assert(rs.leagueRandomSlots == 3 && !rs.leagueRandomValue);
+    validate(rs);
+    for (const std::string& k : architectureKeys()) assert(k != "league_random_slots" && k != "league_random_value");
+    expectThrowsNaming("league_random_slots", "league_random_slots=-1", true);
+    {
+        RunConfig over;
+        over.leagueSize = 2;
+        applyOverride(over, "league_random_slots=3");
+        try {
+            validate(over);
+            assert(false && "expected std::invalid_argument");
+        } catch (const std::invalid_argument& e) {
+            assert(std::string(e.what()).find("league_random_slots") != std::string::npos);
+        }
+        applyOverride(over, "league_random_slots=2");
+        validate(over);
+    }
     // no_pass_before: default 0, parses, round-trips, rejects negatives, not an architecture key.
     assert(d.noPassBefore == 0 && text.find("no_pass_before = 0\n") != std::string::npos);
     RunConfig np = parseConfigString("no_pass_before = 12\n");

@@ -227,6 +227,41 @@ static void test_reset_on_replace() {
     std::printf("test_reset_on_replace passed\n");
 }
 
+static void test_pinned_slots() {
+    // A pinned slot is never chosen, even beaten twice with the top score.
+    std::vector<LeagueMember> m = {LeagueMember{-1, true}, LeagueMember{-1, true}, LeagueMember{-1, true}};
+    const std::vector<LeagueResult> r = {{20, 20}, {20, 14}, {20, 16}};
+    assert(chooseReplacement(m, r, 0.55, 20, 2) == 0);
+    assert(chooseReplacement(m, r, 0.55, 20, 2, 1) == 2);   // best unpinned eligible
+    assert(chooseReplacement(m, r, 0.55, 20, 2, 2) == 2);
+    assert(chooseReplacement(m, r, 0.55, 20, 2, 3) == -1);
+    // advanceLeague: slot 0 stays random and its flag is still updated.
+    std::vector<LeagueMember> a = {LeagueMember{-1, true}, LeagueMember{-1, false}};
+    const std::vector<LeagueResult> ar = {{20, 20}, {20, 20}};
+    assert(advanceLeague(a, ar, 0.55, 20, 2, true, 5, 1) == -1);
+    assert(a[0].isRandom() && a[0].beatenLastGeneration && a[1].isRandom() && a[1].beatenLastGeneration);
+    assert(advanceLeague(a, ar, 0.55, 20, 2, true, 5, 1) == 1);
+    assert(a[0].isRandom() && !a[0].beatenLastGeneration && a[1].generation == 5);
+    // Default: unchanged behaviour.
+    std::vector<LeagueMember> b = {LeagueMember{-1, true}, LeagueMember{-1, true}};
+    assert(advanceLeague(b, ar, 0.55, 20, 2, true, 5) == 0 && b[0].generation == 5);
+    std::printf("test_pinned_slots passed\n");
+}
+
+static void test_pin_random_slots() {
+    std::vector<LeagueMember> m = {LeagueMember{3, true}, LeagueMember{-1, true}, LeagueMember{7, false}};
+    assert(pinRandomSlots(m, 2) == 1);
+    assert(m[0].isRandom() && !m[0].beatenLastGeneration);
+    assert(m[1].isRandom() && m[1].beatenLastGeneration);   // already random: untouched
+    assert(m[2].generation == 7);
+    assert(pinRandomSlots(m, 2) == 0);
+    assert(pinRandomSlots(m, 0) == 0 && m[2].generation == 7);
+    assert(pinRandomSlots(m, 10) == 1 && m[2].isRandom());
+    std::vector<LeagueMember> none;
+    assert(pinRandomSlots(none, 3) == 0);
+    std::printf("test_pin_random_slots passed\n");
+}
+
 int main() {
     test_member_names();
     test_game_count();
@@ -237,5 +272,7 @@ int main() {
     test_two_strikes();
     test_network_wins_two();
     test_reset_on_replace();
+    test_pinned_slots();
+    test_pin_random_slots();
     return 0;
 }

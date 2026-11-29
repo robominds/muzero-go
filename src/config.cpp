@@ -53,6 +53,8 @@ std::vector<Field> fields(RunConfig& c) {
         {"league_value", Kind::Bool, &c.leagueValue},
         {"league_network_wins", Kind::Int, &c.leagueNetworkWins},
         {"league_reset_on_replace", Kind::Bool, &c.leagueResetOnReplace},
+        {"league_random_slots", Kind::Int, &c.leagueRandomSlots},
+        {"league_random_value", Kind::Bool, &c.leagueRandomValue},
         {"no_pass_before", Kind::Int, &c.noPassBefore},
         {"replay_games", Kind::Int, &c.replayGames},
         {"train_steps", Kind::Int, &c.trainSteps},
@@ -237,6 +239,7 @@ void validate(const RunConfig& c) {
     if (!(c.leagueFraction >= 0 && c.leagueFraction <= 1)) bad("league_fraction", "must be in 0..1");
     if (!(c.leagueReplaceScore >= 0 && c.leagueReplaceScore <= 1)) bad("league_replace_score", "must be in 0..1");
     if (c.leagueMinGames < 0) bad("league_min_games", "must be >= 0");
+    if (c.leagueRandomSlots < 0 || c.leagueRandomSlots > c.leagueSize) bad("league_random_slots", "must be in 0..league_size");
     if (c.leagueNetworkWins < 1 || c.leagueNetworkWins > 2) bad("league_network_wins", "must be 1 or 2");
     // Settings under which no member could ever be replaced.
     if (c.leagueSize > 0 && c.gamesPerGeneration >= 1) {

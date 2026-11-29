@@ -34,6 +34,8 @@ struct RunConfig {
     bool leagueValue = true;   // false: league games give no value targets; may change on resume
     int leagueNetworkWins = 2; // consecutive generations a network member must be beaten to be replaced (1..2); may change on resume
     bool leagueResetOnReplace = true;   // a replacement clears every slot's strike; false: other slots keep theirs; may change on resume
+    int leagueRandomSlots = 0;   // slots 0..N-1 always hold the random bot, never replaced (0..league_size); may change on resume
+    bool leagueRandomValue = false;   // true: league games against a random member keep their value targets even with league_value=false; may change on resume
     int noPassBefore = 0;      // self-play/league: a searching player may not pass before this move (0 = off); may change on resume
     // training
     int replayGames = 2000, trainSteps = 200, batchSize = 128, unrollSteps = 5;

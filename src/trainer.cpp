@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <map>
 #include <ostream>
 #include <sstream>
@@ -255,6 +256,19 @@ Trainer Trainer::resume(const std::string& runDir, const std::vector<std::string
         throw std::runtime_error(path + ": " + e.what());
     }
 
+    // league_random_slots: slots below it are the random bot again.
+    {
+        std::vector<std::string> names;
+        for (const LeagueMember& m : league) names.push_back(m.name());
+        std::vector<LeagueMember> pinned = league;
+        pinRandomSlots(pinned, cfg.leagueRandomSlots);
+        for (size_t i = 0; i < league.size(); ++i)
+            if (!league[i].isRandom() && pinned[i].isRandom())
+                std::cout << "league slot " << i << ": " << names[i] << " -> random (league_random_slots = "
+                          << cfg.leagueRandomSlots << ")\n";
+        league = std::move(pinned);
+    }
+
     // A network member plays from its checkpoint: a missing one would fail
     // only once its games start, so refuse it now.
     for (size_t i = 0; i < league.size(); ++i) {
@@ -409,8 +423,10 @@ void Trainer::runGeneration() {
 
     // 2. Into the replay window: the self-play games, then the league games.
     for (GameRecord& rec : records) replay_.add(std::move(rec));
-    for (GameRecord& rec : leagueRecords) {
-        if (!cfg_.leagueValue) rec.trainValue = false;
+    for (size_t i = 0; i < leagueRecords.size(); ++i) {
+        GameRecord& rec = leagueRecords[i];
+        if (!(cfg_.leagueValue || (cfg_.leagueRandomValue && league_[opponentOf[i]].isRandom())))
+            rec.trainValue = false;
         replay_.add(std::move(rec));
     }
 
@@ -465,7 +481,7 @@ void Trainer::runGeneration() {
     const std::vector<LeagueMember> leagueBefore = league_;
     const int replacedSlot =
         hasLeague ? advanceLeague(league_, results, cfg_.leagueReplaceScore, cfg_.leagueMinGames,
-                                  cfg_.leagueNetworkWins, cfg_.leagueResetOnReplace, g - 1)
+                                  cfg_.leagueNetworkWins, cfg_.leagueResetOnReplace, g - 1, cfg_.leagueRandomSlots)
                   : -1;
 
     // 4. Checkpoint, then state.bin: from here on the generation is done

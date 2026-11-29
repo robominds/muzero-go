@@ -35,6 +35,9 @@ const char* const kUsage =
     "two such generations in a row; a replacement clears all the slots' wins\n"
     "(league_reset_on_replace=false keeps them; may change on resume). --set league_value=false keeps the league games from\n"
     "training the value (policy and reward/dynamics only); it may change on resume.\n"
+    "--set league_random_slots=N (0..league_size) keeps slots 0..N-1 the random bot, never replaced\n"
+    "(on resume it turns network members there back into it), and league_random_value=true keeps the\n"
+    "value targets of league games against a random member despite league_value=false; both may change on resume.\n"
     "--set no_pass_before=N (0 = off) forbids a searching player to pass before move\n"
     "N in self-play and league games (unless pass is its only legal move); it may\n"
     "change on resume.\n";

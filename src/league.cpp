@@ -51,10 +51,11 @@ bool leagueBeaten(const LeagueResult& r, double threshold, int minGames) {
 }
 
 int chooseReplacement(const std::vector<LeagueMember>& members, const std::vector<LeagueResult>& results,
-                      double threshold, int minGames, int networkWins) {
+                      double threshold, int minGames, int networkWins, int pinnedSlots) {
     assert(members.size() == results.size());
     int best = -1;
     for (size_t i = 0; i < results.size(); ++i) {
+        if (static_cast<int>(i) < pinnedSlots) continue;
         const LeagueResult& r = results[i];
         if (!leagueBeaten(r, threshold, minGames)) continue;
         const bool oneWinEnough = !members[i].isRandom() && networkWins == 1;
@@ -65,8 +66,8 @@ int chooseReplacement(const std::vector<LeagueMember>& members, const std::vecto
 }
 
 int advanceLeague(std::vector<LeagueMember>& members, const std::vector<LeagueResult>& results, double threshold,
-                  int minGames, int networkWins, bool resetOnReplace, int newMember) {
-    const int slot = chooseReplacement(members, results, threshold, minGames, networkWins);
+                  int minGames, int networkWins, bool resetOnReplace, int newMember, int pinnedSlots) {
+    const int slot = chooseReplacement(members, results, threshold, minGames, networkWins, pinnedSlots);
     assert(members.size() == results.size());
     for (size_t i = 0; i < members.size(); ++i)
         members[i].beatenLastGeneration = leagueBeaten(results[i], threshold, minGames);
@@ -76,6 +77,17 @@ int advanceLeague(std::vector<LeagueMember>& members, const std::vector<LeagueRe
             for (LeagueMember& m : members) m.beatenLastGeneration = false;
     }
     return slot;
+}
+
+int pinRandomSlots(std::vector<LeagueMember>& members, int n) {
+    int changed = 0;
+    const size_t lim = static_cast<size_t>(std::max(0, std::min<int>(n, static_cast<int>(members.size()))));
+    for (size_t i = 0; i < lim; ++i) {
+        if (members[i].isRandom()) continue;
+        members[i] = LeagueMember{};
+        ++changed;
+    }
+    return changed;
 }
 
 } // namespace mzgo

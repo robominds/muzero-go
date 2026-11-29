@@ -74,17 +74,22 @@ bool leagueBeaten(const LeagueResult& result, double threshold, int minGames);
 // and either beatenLastGeneration, or a network member with networkWins == 1),
 // the highest score; ties go to the lowest slot; -1 if none. A random member
 // always needs beatenLastGeneration. members and results are per slot, of
-// equal size.
+// equal size. Slots below pinnedSlots (league_random_slots) are never chosen.
 int chooseReplacement(const std::vector<LeagueMember>& members, const std::vector<LeagueResult>& results,
-                      double threshold, int minGames, int networkWins);
+                      double threshold, int minGames, int networkWins, int pinnedSlots = 0);
 
 // One generation's league update: the chosen slot (chooseReplacement), if
 // any, gets LeagueMember{newMember}; every other slot's beatenLastGeneration
 // becomes whether it was beaten this generation (the replaced slot's is
 // false: it holds a new member). With resetOnReplace and a replacement,
 // every slot's flag is false instead: the wins of all members start again.
-// networkWins is as for chooseReplacement. Returns the slot, or -1.
+// networkWins and pinnedSlots are as for chooseReplacement (a pinned slot's
+// flag is still updated). Returns the slot, or -1.
 int advanceLeague(std::vector<LeagueMember>& members, const std::vector<LeagueResult>& results, double threshold,
-                  int minGames, int networkWins, bool resetOnReplace, int newMember);
+                  int minGames, int networkWins, bool resetOnReplace, int newMember, int pinnedSlots = 0);
+
+// Makes slots 0..min(n, size) - 1 the random bot (LeagueMember{}, flag
+// false) where they are not already; returns how many it changed.
+int pinRandomSlots(std::vector<LeagueMember>& members, int n);
 
 } // namespace mzgo
