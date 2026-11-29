@@ -1867,13 +1867,104 @@ other game ended in two passes, and both engines named the same winner in
 all of them. Value error on generation 650's own self-play games before
 training on them (checkpoint 649) is 0.74, against 0.65 at generation 550.
 
-A likely reading: without league opponents, self-play sharpened play
-against an opponent that plays like itself, as `alphazero-go` does, and
-lost what the league had taught about the odd moves weak players make.
-The raised learning rate changed at the same time, so this run alone does
-not separate the two. A run from generation 550 with the league on and
-400 games a generation (`runs/9x9-lg400-s1`, same learning rate schedule)
-was started next.
+The first reading was that without league opponents, self-play sharpened
+play against an opponent like itself and lost what the league had taught
+about weak players' odd moves. The next run rules that out: with the
+league back on, the same thing happened (below).
+
+## 9×9: `9x9-lg400-s1`, the league back on (generations 551–750)
+
+A new run directory, started from generation 550's saved state (with
+`config.cfg`, `log.csv` cut at generation 550, and checkpoints 540–550
+copied from `runs/9x9-lg-s1`): the league back on, 400 games a generation
+(200 self-play, 200 league), symmetry on, and the same learning rate
+schedule as the self-play-only run, 0.002 at generation 551 falling to
+0.0002 at 650. Generations 651–750 then held the rate at 0.0002:
+
+```
+./build/mzgo_train --resume runs/9x9-lg400-s1 --set generations=650 --set games_per_generation=400 \
+    --set league_fraction=0.5 --set league_min_games=20 --set symmetry_augment=true \
+    --set lr_init=632.455532 --set lr_decay_rate=0.1 --set lr_decay_steps=40000 --set workers=6 --set train_threads=6
+./build/mzgo_train --resume runs/9x9-lg400-s1 --set generations=750 --set lr_init=0.0002 --set lr_decay_rate=1 \
+    --set workers=6 --set train_threads=6
+```
+
+Ten-generation means of the arena (20 games each), with the self-play-only
+run's for the same generations; the last column counts league
+replacements:
+
+| Generations | vs random | vs `rollout:200` | Self-play only: vs random | Self-play only: vs `rollout:200` | Replacements |
+|---|---|---|---|---|---|
+| 541–550 | 0.98 | 0.93 | 0.98 | 0.93 | 3 |
+| 551–560 | 0.99 | 0.95 | 0.99 | 0.94 | 2 |
+| 571–580 | 0.97 | 0.93 | 0.99 | 0.97 | 5 |
+| 581–590 | 0.94 | 0.86 | 0.92 | 0.90 | 2 |
+| 591–600 | 0.87 | 0.82 | 0.86 | 0.81 | 3 |
+| 601–610 | 0.86 | 0.74 | 0.84 | 0.76 | 3 |
+| 621–630 | 0.74 | 0.65 | 0.76 | 0.59 | 3 |
+| 641–650 | 0.84 | 0.68 | 0.74 | 0.63 | 2 |
+| 661–670 | 0.73 | 0.55 | | | 2 |
+| 691–700 | 0.82 | 0.66 | | | 3 |
+| 721–730 | 0.93 | 0.79 | | | 3 |
+| 741–750 | 0.83 | 0.61 | | | 2 |
+
+Self-play games stayed at 94–101 moves throughout. 200-game and 100-game
+matches as above (seeds 41–43 and 51–53 against `alphazero-go`):
+
+| Generation | Random bot | `rollout:1000` | `alphazero-go` gen 50 | `alphazero-go` gen 150 | Held-out value error |
+|---|---|---|---|---|---|
+| 550 | 0.985 | 0.835 | 0.23 | 0.03 | 0.65 |
+| 600 | 0.825 | 0.78 | 0.41 | | |
+| 650 | 0.84 | 0.62 | 0.57 (+49, −19 to +117) | 0.07 | 0.67 |
+| 700 | 0.845 | 0.595 | 0.56 | | |
+| 750 | 0.89 | 0.62 | 0.56 (+42, −26 to +110) | 0.07 | 0.64 |
+
+With the league, the slide against the bots and the gain against
+`alphazero-go` came out almost the same as without it, so the league was
+not the cause. The color lopsidedness did not repeat: generation 650 won 29
+of 50 as Black and 28 of 50 as White against generation 50. The league
+kept the value error near generation 550's. The hundred generations at a
+constant 0.0002 learned nothing measurable: every score at 700 and 750 is
+within noise of 650's.
+
+### How it loses to the random bot: early passes
+
+`rollout_diag` (a scratch tool: 40 games against the random bot, the same
+settings and seed as the 200-game matches, with per-game pass and score
+counts) shows how. A pass here does not end the game, since the random bot
+almost never passes back; each pass hands it a free move, and the stones it
+places in this player's area count for it under Tromp-Taylor unless they
+are captured. Lead is the Tromp-Taylor count in points, komi included:
+
+| Checkpoint | Wins | Own passes a game | First own pass, move | Lead at first pass | Final lead |
+|---|---|---|---|---|---|
+| generation 550 | 40/40 | 8.3 | 65 | +13.9 | +14.3 |
+| self-play only, 610 | 34/40 | 17.6 | 45 | +8.4 | +4.2 |
+| self-play only, 650 | 31/40 | 18.7 | 36 | +5.5 | +3.0 |
+| `9x9-lg400-s1` 609 | 31/40 | 17.4 | 47 | +10.1 | +5.6 |
+| `9x9-lg400-s1` 750 | 33/40 | 15.6 | 41 | +6.5 | +6.1 |
+
+In these 40 games self-play-only generation 650 lost 8 of its 9 losses as Black, by 1.5 to
+9.5 points. In a typical one it first passed at move 56 while 3.5 ahead,
+passed about 20 more times while the random bot played on, and lost by
+8.5 with White stones standing inside its area. In self-play a pass while
+ahead is usually answered by a pass that ends the game, so passing early is
+safe there, and `alphazero-go` does not play pointless moves into settled
+areas either. That fits the scores moving in opposite directions.
+
+AlphaGo Zero and AlphaZero did not face this: their search played every
+pass on the real board and scored terminal positions exactly. MuZero's
+search has only the learned model, and the paper does not discuss passing.
+Leela Zero's engine adds a pass check at the root (if passing would lose by
+the current Tromp-Taylor count, play the best other move), but its
+self-play turns it off (`dumbpass`), and its comment says a network
+trained by self-play alone should not need it. KataGo changes the
+self-play rules instead (no need to capture inside pass-alive territory).
+
+What the two runs share after generation 550 is the learning rate raised
+from 0.0002 back to 0.002. `runs/9x9-lgc-s1` repeats `9x9-lg400-s1` from
+generation 550 with the rate held at 0.0002, to generation 600, to test
+that.
 
 ## What changed because of these results
 
