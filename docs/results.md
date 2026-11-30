@@ -1966,6 +1966,100 @@ from 0.0002 back to 0.002. `runs/9x9-lgc-s1` repeats `9x9-lg400-s1` from
 generation 550 with the rate held at 0.0002, to generation 600, to test
 that.
 
+## 9×9: `9x9-lgc-s1` and `9x9-lgr-s1`, the learning rate held, then a random slot (generations 551–600)
+
+Two more run directories, each started from generation 550's saved state
+like `9x9-lg400-s1`, with the same league (0.5 of 400 games a generation,
+`league_min_games` 20) and symmetry on, and the learning rate held at
+0.0002 throughout:
+
+- `9x9-lgc-s1`: nothing else changed.
+- `9x9-lgr-s1`: league slot 0 is pinned to the random bot
+  (`league_random_slots = 1`, which turned generation 543 there back into
+  it) and the league games against it keep their value targets
+  (`league_random_value = true`); the other two slots still give none
+  (`league_value = false`). Both keys are new, off by default.
+
+```
+./build/mzgo_train --resume runs/9x9-lgc-s1 --set generations=600 --set games_per_generation=400 \
+    --set league_fraction=0.5 --set league_min_games=20 --set symmetry_augment=true \
+    --set lr_init=0.0002 --set lr_decay_rate=1 --set workers=6 --set train_threads=6
+./build/mzgo_train --resume runs/9x9-lgr-s1 ... (the same) \
+    --set league_random_slots=1 --set league_random_value=true
+```
+
+### The learning rate was not the cause
+
+`9x9-lgc-s1` slid against the bots on the same path as the two runs with
+the raised rate. Ten-generation arena means (20 games each):
+
+| Generations | `9x9-lgc-s1` vs random | `9x9-lgc-s1` vs `rollout:200` | `9x9-lgr-s1` vs random | `9x9-lgr-s1` vs `rollout:200` |
+|---|---|---|---|---|
+| 551–560 | 0.99 | 0.96 | 0.96 | 0.91 |
+| 561–570 | 0.96 | 0.93 | 0.98 | 0.90 |
+| 571–580 | 0.93 | 0.94 | 0.93 | 0.88 |
+| 581–590 | 0.90 | 0.87 | 0.92 | 0.88 |
+| 591–600 | 0.85 | 0.79 | 0.93 | 0.87 |
+
+So did early passing. Pass checks (40 games against the random bot, as
+above) from `9x9-lg-s1` before generation 550 and from `9x9-lgc-s1` after
+show one steady trend; it started well before the learning rate changed.
+Here the first pass is the game's first by either player; from generation
+525 on that is almost always this network's:
+
+| Checkpoint | Wins | Own passes a game | First pass, move | Lead at first own pass | Final lead |
+|---|---|---|---|---|---|
+| generation 450 | 36/40 | 2.1 | 90 | +13.6 | +9.4 |
+| generation 500 | 40/40 | 3.7 | 78 | +19.2 | +19.0 |
+| generation 525 | 40/40 | 4.8 | 73 | +17.9 | +16.7 |
+| generation 550 | 40/40 | 8.3 | 65 | +13.9 | +14.3 |
+| `9x9-lgc-s1` 575 | 39/40 | 14.3 | 52 | +12.4 | +9.6 |
+| `9x9-lgc-s1` 590 | 38/40 | 15.5 | 43 | +9.0 | +9.1 |
+| `9x9-lgc-s1` 600 | 32/40 | 17.4 | 43 | +8.4 | +5.0 |
+| `9x9-lgr-s1` 575 | 39/40 | 11.4 | 60 | +14.1 | +11.4 |
+| `9x9-lgr-s1` 600 | 39/40 | 11.4 | 55 | +13.4 | +10.8 |
+
+### A random slot with value targets slows it
+
+Nothing in this training punished passing early: in self-play a pass is
+answered by a pass, and the random bot, the one opponent that punishes it,
+was only in the league until a network beat it out, and league games gave
+no value targets. With the random bot kept as a member and its games
+training the value, `9x9-lgr-s1` held generation 550's level against the
+bots, and early passing slowed: the first pass came about 10 moves later
+and with 6 fewer passes a game than in `9x9-lgc-s1` at generation 600. It
+did not stop; the first pass still comes 10 moves earlier than at
+generation 550. The network beat the random member 0.94 of the time at
+generation 600, so these games are mostly easy wins with value target +1.
+
+200-game matches (seed 7) and 100-game matches against `alphazero-go`
+`9x9-scratch` (seeds 61–63 for `9x9-lgc-s1`, 71–73 for `9x9-lgr-s1`), with
+the wins as Black and as White out of 50 each:
+
+| Generation | Random bot | `rollout:1000` | `alphazero-go` gen 50 | `alphazero-go` gen 150 | Held-out value error |
+|---|---|---|---|---|---|
+| 550 | 0.985 | 0.835 | 0.23 (9 B, 14 W) | 0.03 | 0.65 |
+| `9x9-lgc-s1` 575 | 0.97 | 0.915 | 0.24 (9 B, 15 W) | | |
+| `9x9-lgc-s1` 600 | 0.805 | 0.785 | 0.19 (6 B, 13 W) | 0.02 | 0.81 |
+| `9x9-lgr-s1` 575 | 0.955 | 0.835 | 0.27 (8 B, 19 W) | | |
+| `9x9-lgr-s1` 600 | 0.965 | 0.825 | 0.23 (6 B, 17 W) | 0.07 | 0.32* |
+| `9x9-lg400-s1` 600 | 0.825 | 0.78 | 0.41 | | |
+| `9x9-lg400-s1` 650 | 0.84 | 0.62 | 0.57 | 0.07 | 0.67 |
+
+\* Not comparable: generation 600's games here include the league games
+against the random bot, which keep their value targets and are almost all
+won.
+
+Neither run gained against `alphazero-go`: both are within noise of
+generation 550. Only `9x9-lg400-s1`, whose learning rate went back up to
+0.002, did. So the gain against `alphazero-go` came with the raised rate,
+while the slide against the bots happens without it (`9x9-lgc-s1`).
+`runs/9x9-lgr400-s1` (started 2026-11-30) combines the two:
+`9x9-lg400-s1`'s learning rate schedule (0.002 at generation 551 to
+0.0002 at 651) with `9x9-lgr-s1`'s random slot, to generation 650, to see
+whether the gain against `alphazero-go` and the bot scores can be had
+together.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
@@ -1996,6 +2090,9 @@ that.
   `league_network_wins = 1` with `league_reset_on_replace = false` restores
   the rule that runs 6 and 7, `9x9-nep-s1` and `9x9-lg-s1` up to generation
   200 used.
+- `league_random_slots` (default 0) and `league_random_value` (default
+  false) were added for `9x9-lgr-s1`. With their defaults the league
+  behaves as before.
 
 ---
 
