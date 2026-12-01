@@ -2054,11 +2054,63 @@ Neither run gained against `alphazero-go`: both are within noise of
 generation 550. Only `9x9-lg400-s1`, whose learning rate went back up to
 0.002, did. So the gain against `alphazero-go` came with the raised rate,
 while the slide against the bots happens without it (`9x9-lgc-s1`).
-`runs/9x9-lgr400-s1` (started 2026-11-30) combines the two:
-`9x9-lg400-s1`'s learning rate schedule (0.002 at generation 551 to
-0.0002 at 651) with `9x9-lgr-s1`'s random slot, to generation 650, to see
-whether the gain against `alphazero-go` and the bot scores can be had
-together.
+`runs/9x9-lgr400-s1` combines the two.
+
+## 9×9: `9x9-lgr400-s1`, the random slot and the raised learning rate (generations 551–650)
+
+From generation 550's saved state as before: `9x9-lg400-s1`'s settings
+and learning rate schedule (0.002 at generation 551 to 0.0002 at 651)
+plus `9x9-lgr-s1`'s random slot with value targets:
+
+```
+./build/mzgo_train --resume runs/9x9-lgr400-s1 --set generations=650 --set games_per_generation=400 \
+    --set league_fraction=0.5 --set league_min_games=20 --set symmetry_augment=true \
+    --set lr_init=632.455532 --set lr_decay_rate=0.1 --set lr_decay_steps=40000 \
+    --set league_random_slots=1 --set league_random_value=true --set workers=6 --set train_threads=6
+```
+
+It got both: the gain against `alphazero-go` that came with the raised
+rate, and none of the slide against the bots. Ten-generation arena means
+(20 games each), with `9x9-lg400-s1`'s, which differs only in the random
+slot:
+
+| Generations | vs random | vs `rollout:200` | `9x9-lg400-s1`: vs random | `9x9-lg400-s1`: vs `rollout:200` | Replacements |
+|---|---|---|---|---|---|
+| 551–560 | 0.99 | 0.92 | 0.99 | 0.95 | 1 |
+| 571–580 | 0.97 | 0.89 | 0.97 | 0.93 | 3 |
+| 591–600 | 0.96 | 0.91 | 0.87 | 0.82 | 2 |
+| 611–620 | 0.93 | 0.92 | 0.74 | 0.71 | 1 |
+| 631–640 | 0.96 | 0.90 | 0.82 | 0.71 | 2 |
+| 641–650 | 0.96 | 0.91 | 0.84 | 0.68 | 1 |
+
+Self-play games stayed at 94–100 moves. The network beat the random
+member about 0.96 of the time throughout. 200-game matches (seed 7),
+100-game matches against `alphazero-go` (seeds 81–83), and the pass check
+(40 games against the random bot):
+
+| Generation | Random bot | `rollout:1000` | `alphazero-go` gen 50 | `alphazero-go` gen 150 | Own passes a game | First pass, move | Final lead |
+|---|---|---|---|---|---|---|---|
+| 550 | 0.985 | 0.835 | 0.23 | 0.03 | 8.3 | 65 | +14.3 |
+| `9x9-lg400-s1` 650 | 0.84 | 0.62 | 0.57 | 0.07 | 17.4 (609) | 47 (609) | +5.6 (609) |
+| 600 | 1.00 | 0.85 | 0.53 (21 B, 32 W) | | 8.1 | 67 | +9.0 |
+| 650 | 0.97 | 0.855 | 0.55 (+35, −33 to +103) | 0.20 (−241, −325 to −157) | 10.0 | 64 | +10.0 |
+
+Against `alphazero-go` generation 50, generation 650 won 22 of 50 as Black
+and 33 of 50 as White; against generation 150, 1 and 19. 0.20 against
+generation 150 is the best any run here has scored (self-play only reached
+0.10, `9x9-lg400-s1` 0.07). Chained through generation 150's rating,
+about −275 against GNU Go at level 10, good to about ±150. The held-out
+value error was 0.27, again not comparable because of the random member's
+value targets.
+
+So the two changes do separate jobs. The raised learning rate lets the
+network move, which here showed up against `alphazero-go`; without the
+random slot, the move also brought early passing, which costs games
+against opponents that do not pass back. The random member, whose games
+keep value targets, is the one opponent in training that punishes an early
+pass, and with it early passing stayed at generation 550's level. It is
+one seed. Generations 651–750 continue the run with a second learning
+rate cycle (0.002 at 651 to 0.0002 at 751).
 
 ## What changed because of these results
 
