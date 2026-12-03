@@ -2183,6 +2183,39 @@ wins a few more as Black (5–6) and far fewer as White (5–20). With komi
 7.5 White is the easier side here, and generation 650's White play
 against these networks is what the second learning rate cycle lost.
 
+### Why it loses as Black
+
+Both engines log the root value of every move they choose, so each match
+also records what each side thought of the position. Three things come
+out of those logs and the two runs' self-play:
+
+- Komi 7.5 favors White at this level. `alphazero-go`'s self-play Black
+  wins fell from 0.40 at generation 50 to 0.29 at 150 and 0.24 at 200;
+  at its first move as White, against this network, it valued the
+  position at −0.30 for Black.
+- This network's own self-play does not see that. Black won 48 of 100
+  recorded self-play games in each of generations 601–650, 651–700 and
+  701–750, and its value of the empty board is +0.02 for Black. Its value
+  targets come from its own games, where White's advantage is not yet
+  played out, so it rates Black's chances about 0.3 too high.
+- Black games against the stronger networks are lost in the opening.
+  Against `alphazero-go` generations 100–200, in the Black games
+  generation 650 lost (291) and 750 lost (278), the median move at which
+  `alphazero-go` first valued its White position above +0.5 was 15.
+  Over moves 0–10 this network valued those positions at about +0.29 for
+  Black and `alphazero-go` at −0.35; this network caught up only around
+  moves 40–60. Against generation 75, where it wins half its Black
+  games, the two values are within about 0.2 of each other.
+
+So the lopsidedness is the White advantage of komi 7.5, which stronger
+play exposes, plus this network's value, which learned the balance of
+its own weaker games and so overrates Black, choosing opening lines that
+the stronger networks punish early. It is not a fault in the code: a
+value learned from self-play reflects the level of that self-play. It
+should shrink as the network gets stronger. Fresher value targets
+(Reanalyse) do not remove it directly, since the outcomes themselves
+carry the bias.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
