@@ -287,7 +287,112 @@ static void test_empty_policy_mask_unchanged() {
     std::printf("test_empty_policy_mask_unchanged ok\n");
 }
 
+// Self-play record ended by passes, constant root value v, Black won.
+static GameRecord valueRecord(int T, float v, bool endsWithPasses = true) {
+    GameRecord r = handRecord(T, 1.0f, endsWithPasses);
+    r.rootValues.assign(T, v);
+    return r;
+}
+
+static void test_value_mix_blend() {
+    const int T = 8, K = 5, t = 4;
+    const float m = 0.5f, v = 0.2f;
+    GameRecord r = valueRecord(T, v);
+    Rng rng(1), rng0(1);
+    TrainBatch b, b0;
+    b.resize(1, K, numPlanes(1), N * N, A);
+    b0.resize(1, K, numPlanes(1), N * N, A);
+    fillSample(r, t, K, 1, false, 0, rng, b, 0, m);
+    fillSample(r, t, K, 1, false, 0, rng0, b0, 0);
+    for (int k = 0; k <= K; ++k) {
+        const int p = t + k;
+        if (p < T) {
+            assert(b.valueTargets[k] == (1 - m) * r.outcomeFor(p) + m * v);
+        } else {
+            assert(b.valueTargets[k] == b0.valueTargets[k]);
+        }
+    }
+    assert(t + K >= T);   // the test does reach the absorbing slots
+    std::printf("test_value_mix_blend ok\n");
+}
+
+static void test_value_mix_zero_identical() {
+    const int K = 4;
+    GameRecord r = valueRecord(7, 0.3f);
+    for (int t : {0, 3, 6}) {
+        for (int sym : {0, 5}) {
+            Rng a(9), c(9);
+            TrainBatch x, y;
+            x.resize(1, K, numPlanes(1), N * N, A);
+            y.resize(1, K, numPlanes(1), N * N, A);
+            fillSample(r, t, K, 1, false, sym, a, x, 0);
+            fillSample(r, t, K, 1, false, sym, c, y, 0, 0.0f);
+            assert(x.observations == y.observations && x.actions == y.actions &&
+                   x.policyTargets == y.policyTargets && x.policyMask == y.policyMask &&
+                   x.valueTargets == y.valueTargets && x.rewardTargets == y.rewardTargets &&
+                   x.valueMask == y.valueMask && x.rewardMask == y.rewardMask);
+            assert(a.below(1000000) == c.below(1000000));
+        }
+    }
+    std::printf("test_value_mix_zero_identical ok\n");
+}
+
+static void test_value_mix_league_unreanalysed() {
+    const int T = 6, K = 5;
+    GameRecord r = valueRecord(T, 0.6f);
+    r.policyMask = {1, 0, 1, 0, 1, 0};
+    Rng rng(2);
+    TrainBatch b;
+    b.resize(1, K, numPlanes(1), N * N, A);
+    fillSample(r, 0, K, 1, false, 0, rng, b, 0, 1.0f);
+    for (int k = 0; k < T; ++k) {
+        assert(b.valueTargets[k] == (k % 2 == 0 ? 0.6f : r.outcomeFor(k)));
+    }
+    r.reanalysed = true;
+    fillSample(r, 0, K, 1, false, 0, rng, b, 0, 1.0f);
+    for (int k = 0; k < T; ++k) assert(b.valueTargets[k] == 0.6f);
+    std::printf("test_value_mix_league_unreanalysed ok\n");
+}
+
+static void test_value_mix_capped() {
+    const int T = 6, K = 5, t = 3;
+    GameRecord r = valueRecord(T, 0.4f, false);
+    assert(!r.endedByPasses());
+    Rng rng(3);
+    TrainBatch b;
+    b.resize(1, K, numPlanes(1), N * N, A);
+    fillSample(r, t, K, 1, false, 0, rng, b, 0, 1.0f);
+    for (int k = 0; k <= K; ++k) {
+        const int p = t + k;
+        if (p < T) {
+            assert(b.valueMask[k] == 1.0f && b.valueTargets[k] == 0.4f);
+        } else if (p == T) {
+            assert(b.valueMask[k] == 1.0f && b.valueTargets[k] == r.outcomeFor(T));
+        } else {
+            assert(b.valueMask[k] == 0.0f);
+        }
+    }
+    std::printf("test_value_mix_capped ok\n");
+}
+
+static void test_value_mix_train_value_off() {
+    const int K = 4;
+    GameRecord r = valueRecord(6, 0.4f);
+    r.trainValue = false;
+    Rng rng(4);
+    TrainBatch b;
+    b.resize(1, K, numPlanes(1), N * N, A);
+    fillSample(r, 1, K, 1, false, 0, rng, b, 0, 0.5f);
+    for (int k = 0; k <= K; ++k) assert(b.valueMask[k] == 0.0f);
+    std::printf("test_value_mix_train_value_off ok\n");
+}
+
 int main() {
+    test_value_mix_blend();
+    test_value_mix_zero_identical();
+    test_value_mix_league_unreanalysed();
+    test_value_mix_capped();
+    test_value_mix_train_value_off();
     test_record_from_game();
     test_record_pass_plane();
     test_targets_signs();

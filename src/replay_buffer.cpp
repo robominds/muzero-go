@@ -32,7 +32,7 @@ void ReplayBuffer::add(GameRecord g) {
 }
 
 void ReplayBuffer::sampleBatch(int B, int K, int history, bool passPlane, bool augment, Rng& rng,
-                               TrainBatch& out) const {
+                               TrainBatch& out, float valueMix) const {
     const long total = positions();
     assert(total > 0 && total <= std::numeric_limits<int>::max());
     const GameRecord& first = games_.front();
@@ -45,12 +45,12 @@ void ReplayBuffer::sampleBatch(int B, int K, int history, bool passPlane, bool a
         const long before = gi == 0 ? 0 : prefix_[gi - 1];
         const int t = static_cast<int>(pick - before);
         const int sym = augment ? rng.below(kNumSymmetries) : 0;
-        fillSample(games_[gi], t, K, history, passPlane, sym, rng, out, b);
+        fillSample(games_[gi], t, K, history, passPlane, sym, rng, out, b, valueMix);
     }
 }
 
 static const char kMagic[4] = {'M', 'Z', 'R', 'B'};
-static const uint32_t kVersion = 2;
+static const uint32_t kVersion = 3;
 static const uint32_t kMaxMoves = 1u << 20;   // sanity bound against corrupt lengths
 
 void ReplayBuffer::save(BinaryWriter& w) const {
@@ -70,6 +70,7 @@ void ReplayBuffer::save(BinaryWriter& w) const {
         w.u8(g.policyMask.empty() ? 0 : 1);
         if (!g.policyMask.empty()) w.bytes(g.policyMask.data(), g.policyMask.size());
         w.u8(g.trainValue ? 1 : 0);
+        w.u8(g.reanalysed ? 1 : 0);
     }
 }
 
@@ -78,7 +79,7 @@ ReplayBuffer ReplayBuffer::load(BinaryReader& r) {
     r.bytes(magic, 4);
     if (!std::equal(magic, magic + 4, kMagic)) throw std::runtime_error("replay buffer: bad magic");
     const uint32_t version = r.u32();
-    if (version != 1 && version != kVersion) throw std::runtime_error("replay buffer: unsupported version");
+    if (version < 1 || version > kVersion) throw std::runtime_error("replay buffer: unsupported version");
     const uint32_t capacity = r.u32();
     const uint32_t count = r.u32();
     if (capacity == 0 || capacity > static_cast<uint32_t>(std::numeric_limits<int>::max()) ||
@@ -132,6 +133,11 @@ ReplayBuffer ReplayBuffer::load(BinaryReader& r) {
             const uint8_t tv = r.u8();
             if (tv > 1) throw std::runtime_error("replay buffer: bad train-value flag");
             g.trainValue = tv == 1;
+        }
+        if (version >= 3) {
+            const uint8_t ra = r.u8();
+            if (ra > 1) throw std::runtime_error("replay buffer: bad reanalysed flag");
+            g.reanalysed = ra == 1;
         }
         buf.add(std::move(g));
     }

@@ -20,17 +20,24 @@ public:
     int games() const { return static_cast<int>(games_.size()); }
     long positions() const { return prefix_.empty() ? 0 : prefix_.back(); }
     const GameRecord& game(int i) const { return games_.at(static_cast<size_t>(i)); }
+    // For reanalysis, which rewrites policies and root values in place. Moves
+    // never change, so the prefix sums stay valid.
+    GameRecord& mutableGame(int i) { return games_.at(static_cast<size_t>(i)); }
 
     // B samples, each a position chosen uniformly over all stored positions (rng),
     // symmetry uniform in [0,8) when augment, else 0. Per sample the rng is
     // consumed in a fixed order: position, symmetry, then padding actions.
-    void sampleBatch(int B, int K, int history, bool passPlane, bool augment, Rng& rng, TrainBatch& out) const;
+    // valueMix is passed to fillSample (0 = pure game outcome targets).
+    void sampleBatch(int B, int K, int history, bool passPlane, bool augment, Rng& rng, TrainBatch& out,
+                     float valueMix = 0.0f) const;
 
-    // Format: "MZRB", u32 version 2, u32 capacity, u32 game count, then games.
+    // Format: "MZRB", u32 version 3, u32 capacity, u32 game count, then games.
     // Each game: board size, komi, result, T, moves, stones, policies, root
     // values, then (version 2) a u8 flag (0 = empty policy mask, 1 = present)
-    // and, when present, T mask bytes, then a u8 train-value flag (0 or 1). Version
-    // 1 (neither) still loads, with empty masks and train-value true.
+    // and, when present, T mask bytes, then a u8 train-value flag (0 or 1), then
+    // (version 3) a u8 reanalysed flag (0 or 1). Version 2 loads with
+    // reanalysed false; version 1 (no mask, train-value or reanalysed) loads
+    // with empty masks and train-value true.
     void save(BinaryWriter&) const;
     // Throws std::runtime_error on bad data, including games whose board
     // size differs from the first game's.

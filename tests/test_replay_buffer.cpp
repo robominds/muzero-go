@@ -184,7 +184,7 @@ static void test_replay_v2_roundtrip_train_value() {
     std::stringstream s1;
     { BinaryWriter w(s1); one.save(w); }
     std::string raw = s1.str();
-    raw.back() = 2;   // the game's trailing train-value byte
+    raw[raw.size() - 2] = 2;   // the train-value byte, just before the reanalysed byte
     std::stringstream bad(raw);
     BinaryReader rb(bad);
     bool threw = false;
@@ -204,7 +204,7 @@ static void test_replay_v1_loads() {
         w.u32(1);
         w.u32(5);
         w.u32(2);
-        for (const GameRecord* g : {&g1, &g2}) {
+        for (const GameRecord* g : {static_cast<const GameRecord*>(&g1), &g2}) {
             w.u32(static_cast<uint32_t>(g->boardSize));
             w.f32(g->komi);
             w.f32(g->resultForBlack);
@@ -224,7 +224,89 @@ static void test_replay_v1_loads() {
     std::printf("test_replay_v1_loads ok\n");
 }
 
+static void test_replay_v3_roundtrip_reanalysed() {
+    ReplayBuffer buf(3);
+    GameRecord re = rec(4, 1);
+    re.reanalysed = true;
+    re.policyMask = {1, 0, 0, 1};
+    buf.add(re);
+    buf.add(rec(5, 2));
+    std::stringstream ss;
+    { BinaryWriter w(ss); buf.save(w); }
+    BinaryReader r(ss);
+    ReplayBuffer got = ReplayBuffer::load(r);
+    assert(got.games() == 2);
+    assert(got.game(0).reanalysed && !got.game(1).reanalysed);
+    assert(got.game(0).policyMask == re.policyMask && same(got.game(0), re) && same(got.game(1), rec(5, 2)));
+    // A reanalysed byte above 1 is refused (it is the last byte of a game).
+    ReplayBuffer one(1);
+    one.add(rec(4, 1));
+    std::stringstream s1;
+    { BinaryWriter w(s1); one.save(w); }
+    std::string raw = s1.str();
+    raw.back() = 2;
+    std::stringstream bad(raw);
+    BinaryReader rb(bad);
+    bool threw = false;
+    try { ReplayBuffer::load(rb); } catch (const std::runtime_error&) { threw = true; }
+    assert(threw);
+    std::printf("test_replay_v3_roundtrip_reanalysed ok\n");
+}
+
+// Bytes in the version-2 layout, as the old writer produced them.
+static void test_replay_v2_loads_unreanalysed() {
+    GameRecord g1 = rec(4, 1);
+    g1.policyMask = {1, 0, 0, 1};
+    g1.trainValue = false;
+    const GameRecord g2 = rec(6, 2);
+    std::stringstream ss;
+    {
+        BinaryWriter w(ss);
+        const char magic[4] = {'M', 'Z', 'R', 'B'};
+        w.bytes(magic, 4);
+        w.u32(2);
+        w.u32(5);
+        w.u32(2);
+        for (const GameRecord* g : {static_cast<const GameRecord*>(&g1), &g2}) {
+            w.u32(static_cast<uint32_t>(g->boardSize));
+            w.f32(g->komi);
+            w.f32(g->resultForBlack);
+            w.u32(static_cast<uint32_t>(g->length()));
+            for (int m : g->moves) w.i32(m);
+            w.bytes(g->stones.data(), g->stones.size());
+            w.floats(g->policies.data(), g->policies.size());
+            w.floats(g->rootValues.data(), g->rootValues.size());
+            w.u8(g->policyMask.empty() ? 0 : 1);
+            if (!g->policyMask.empty()) w.bytes(g->policyMask.data(), g->policyMask.size());
+            w.u8(g->trainValue ? 1 : 0);
+        }
+    }
+    BinaryReader r(ss);
+    ReplayBuffer got = ReplayBuffer::load(r);
+    assert(got.games() == 2);
+    assert(same(got.game(0), g1) && same(got.game(1), g2));
+    assert(got.game(0).policyMask == g1.policyMask && !got.game(0).trainValue && got.game(1).trainValue);
+    assert(!got.game(0).reanalysed && !got.game(1).reanalysed);
+    std::printf("test_replay_v2_loads_unreanalysed ok\n");
+}
+
+static void test_mutable_game() {
+    ReplayBuffer buf(3);
+    buf.add(rec(4, 1));
+    buf.add(rec(5, 2));
+    const long before = buf.positions();
+    buf.mutableGame(0).policies.assign(buf.game(0).policies.size(), 0.5f);
+    buf.mutableGame(0).reanalysed = true;
+    assert(buf.game(0).policies[3] == 0.5f && buf.game(0).reanalysed);
+    assert(buf.game(1).policies != std::vector<float>(buf.game(1).policies.size(), 0.5f));
+    assert(buf.positions() == before);
+    std::printf("test_mutable_game ok\n");
+}
+
 int main() {
+    test_replay_v3_roundtrip_reanalysed();
+    test_replay_v2_loads_unreanalysed();
+    test_mutable_game();
     test_uniform_positions();
     test_capacity();
     test_save_load();

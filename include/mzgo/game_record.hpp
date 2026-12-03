@@ -48,6 +48,9 @@ struct GameRecord {
     // every value mask); policy, reward and dynamics are unaffected. Set on
     // league games when league_value is false.
     bool trainValue = true;
+    // True once every root value is the learner's own search, from reanalysis
+    // (so the value is usable as a target at every position, mask or no).
+    bool reanalysed = false;
 
     int length() const { return static_cast<int>(moves.size()); }
     int area() const { return boardSize * boardSize; }
@@ -58,6 +61,9 @@ struct GameRecord {
     bool policyTrainedAt(int p) const {
         return policyMask.empty() || policyMask[static_cast<size_t>(p)] != 0;
     }
+    // The stored root value may blend into the value target at p: it is the
+    // learner's search (reanalysed game, or a move the learner chose).
+    bool searchValueUsableAt(int p) const { return reanalysed || policyTrainedAt(p); }
     // True iff the players ended the game (its last two moves are passes);
     // false for a game the move cap stopped.
     bool endedByPasses() const {
@@ -78,8 +84,10 @@ void encodeRecordPosition(const GameRecord&, int p, int history, int sym, float*
 // Fills sample b of `batch` from position t (0 <= t < T) of the record.
 // The batch must have been resize()d for K, numPlanes(history, passPlane), area, actions.
 // Policy entries and actions are moved by symmetry `sym`; `rng` supplies the
-// random actions past the end of the game.
+// random actions past the end of the game. With valueMix = m > 0 the value
+// target at p < T whose search value v is usable is (1 - m) * z + m * v;
+// absorbing and capped-end targets, masks, rewards and policies are unchanged.
 void fillSample(const GameRecord&, int t, int K, int history, bool passPlane, int sym, Rng& rng,
-                TrainBatch& batch, int b);
+                TrainBatch& batch, int b, float valueMix = 0.0f);
 
 } // namespace mzgo

@@ -39,7 +39,7 @@ void encodeRecordPosition(const GameRecord& g, int p, int history, int sym, floa
 }
 
 void fillSample(const GameRecord& g, int t, int K, int history, bool passPlane, int sym, Rng& rng,
-                TrainBatch& batch, int b) {
+                TrainBatch& batch, int b, float valueMix) {
     const int T = g.length();
     const int n = g.boardSize;
     const int A = g.numActions();
@@ -73,7 +73,11 @@ void fillSample(const GameRecord& g, int t, int K, int history, bool passPlane, 
             const float* src = g.policies.data() + static_cast<size_t>(p) * A;
             for (int a = 0; a < A; ++a) pol[transformAction(sym, a, n)] = src[a];
             batch.policyMask[slot] = g.policyTrainedAt(p) ? 1.0f : 0.0f;
-            batch.valueTargets[slot] = g.outcomeFor(p);
+            float z = g.outcomeFor(p);
+            if (valueMix > 0.0f && g.searchValueUsableAt(p)) {
+                z = (1.0f - valueMix) * z + valueMix * g.rootValues[static_cast<size_t>(p)];
+            }
+            batch.valueTargets[slot] = z;
         } else {
             batch.policyMask[slot] = 0.0f;
             batch.valueTargets[slot] = (!ended && p == T) ? g.outcomeFor(T) : 0.0f;
