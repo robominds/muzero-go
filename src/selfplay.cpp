@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cassert>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <numeric>
 #include <utility>
@@ -179,6 +180,120 @@ void reduceStats(const std::vector<GameRecord>& records, const std::vector<GameS
     stats.cappedGames = capped;
 }
 
+// One record being reanalysed: replays its moves while searching each position.
+struct ReanalyseGame {
+    ReanalyseGame(GameRecord& rec, const SelfPlayConfig& cfg, const ModelDims& dims, uint64_t seed, MctsConfig mcts)
+        : record(&rec), game(rec.boardSize, rec.komi, cfg.maxMoves), search(mcts, dims), rng(seed),
+          wasReanalysed(rec.reanalysed) {}
+    GameRecord* record;
+    Game game;
+    Search search;
+    Rng rng;
+    bool wasReanalysed;      // the record's flag when the call began: whether old values are usable
+    int p = 0;               // position being searched; game.moveCount() == p
+    bool atRoot = true;
+};
+
+struct ReanalyseGameStats {
+    long positions = 0, policyN = 0, valueN = 0;
+    double policySum = 0, valueSum = 0;
+};
+
+// Re-searches the records `indices` in lockstep, learner session only.
+void reanalyseGroup(const Model& model, const SelfPlayConfig& cfg, uint64_t seed, const std::vector<int>& indices,
+                    ModelSession& session, const std::vector<GameRecord*>& records,
+                    std::vector<ReanalyseGameStats>& stats) {
+    const ModelDims dims = model.dims();
+    const int history = model.history();
+    const bool passPlane = model.passPlane();
+    const int obsSize = numPlanes(history, passPlane) * dims.area(), hs = dims.hiddenSize(), na = dims.actions();
+    MctsConfig mcts = cfg.mcts;
+    mcts.addNoise = false;
+
+    std::vector<std::unique_ptr<ReanalyseGame>> live;
+    std::vector<int> index;                          // record index of each live entry
+    for (int i : indices) {
+        GameRecord& rec = *records[i];
+        if (rec.length() == 0) { rec.reanalysed = true; continue; }
+        live.push_back(std::make_unique<ReanalyseGame>(rec, cfg, dims, deriveSeed(seed, static_cast<uint64_t>(i)), mcts));
+        index.push_back(i);
+    }
+
+    std::vector<float> obs, parents;
+    std::vector<int> actions, depths, batch;
+    ModelOutput out;
+    while (!live.empty()) {
+        // 1. Roots: one batched initial inference.
+        batch.clear();
+        for (size_t k = 0; k < live.size(); ++k)
+            if (live[k]->atRoot) batch.push_back(static_cast<int>(k));
+        if (!batch.empty()) {
+            obs.resize(batch.size() * static_cast<size_t>(obsSize));
+            for (size_t b = 0; b < batch.size(); ++b)
+                encodeGame(live[batch[b]]->game, history, 0, obs.data() + b * obsSize, passPlane);
+            session.initialInference(obs.data(), static_cast<int>(batch.size()), out);
+            for (size_t b = 0; b < batch.size(); ++b) {
+                ReanalyseGame& g = *live[batch[b]];
+                const auto& moves = g.game.moves();
+                const bool previousMoveWasPass = !moves.empty() && moves.back() == g.game.board().passAction();
+                g.search.beginRoot(out.hidden.data() + b * hs, out.logits.data() + b * na, out.values[b],
+                                   rootLegalActions(g.game, cfg.noPassBefore), previousMoveWasPass, g.rng);
+                g.atRoot = false;
+            }
+        }
+
+        // 2. One simulation in every unfinished search: one batched recurrent inference.
+        batch.clear();
+        actions.clear();
+        depths.clear();
+        parents.clear();
+        for (size_t k = 0; k < live.size(); ++k) {
+            if (live[k]->search.finished()) continue;
+            const LeafRequest req = live[k]->search.selectLeaf();
+            batch.push_back(static_cast<int>(k));
+            actions.push_back(req.action);
+            depths.push_back(req.depth);
+            parents.insert(parents.end(), req.parentHidden, req.parentHidden + hs);
+        }
+        if (!batch.empty()) {
+            session.recurrentInference(parents.data(), actions.data(), depths.data(), static_cast<int>(batch.size()), out);
+            for (size_t b = 0; b < batch.size(); ++b)
+                live[batch[b]]->search.expandLeaf(out.hidden.data() + b * hs, out.logits.data() + b * na, out.values[b],
+                                                  out.rewards[b]);
+        }
+
+        // 3. Finished searches: overwrite the targets, replay the recorded move, retire done records.
+        for (size_t k = 0; k < live.size();) {
+            ReanalyseGame& g = *live[k];
+            if (!g.search.finished()) { ++k; continue; }
+            const SearchResult r = g.search.result();
+            GameRecord& rec = *g.record;
+            ReanalyseGameStats& s = stats[index[k]];
+            float* row = rec.policies.data() + static_cast<size_t>(g.p) * na;
+            ++s.positions;
+            if (rec.policyTrainedAt(g.p)) {
+                double change = 0;
+                for (int a = 0; a < na; ++a) change += std::fabs(static_cast<double>(r.policy[a]) - row[a]);
+                s.policySum += 0.5 * change;
+                ++s.policyN;
+            }
+            if (g.wasReanalysed || rec.policyTrainedAt(g.p)) {
+                s.valueSum += std::fabs(static_cast<double>(r.rootValue) - rec.rootValues[g.p]);
+                ++s.valueN;
+            }
+            std::copy(r.policy.begin(), r.policy.begin() + na, row);
+            rec.rootValues[g.p] = r.rootValue;
+            g.game.play(rec.moves[g.p]);
+            ++g.p;
+            g.atRoot = true;
+            if (g.p < rec.length()) { ++k; continue; }
+            rec.reanalysed = true;
+            live.erase(live.begin() + static_cast<std::ptrdiff_t>(k));
+            index.erase(index.begin() + static_cast<std::ptrdiff_t>(k));
+        }
+    }
+}
+
 } // namespace
 
 std::vector<int> rootLegalActions(const Game& game, int noPassBefore) {
@@ -265,6 +380,39 @@ std::vector<GameRecord> playLeagueGames(const Model& learner, const std::vector<
     });
     if (stats) reduceStats(records, perGame, t0, *stats);
     return records;
+}
+
+void reanalyseGames(const Model& model, const SelfPlayConfig& cfg, const std::vector<GameRecord*>& records,
+                    uint64_t seed, int workers, ReanalyseStats* stats) {
+    assert(cfg.group >= 1);
+    const auto t0 = std::chrono::steady_clock::now();
+    const int games = static_cast<int>(records.size());
+    std::vector<ReanalyseGameStats> perGame(games);
+    const int groups = (games + cfg.group - 1) / cfg.group;
+    const int threads = std::max(1, std::min(resolveWorkers(workers), groups));
+    std::vector<std::unique_ptr<ModelSession>> sessions(threads);
+    parallelFor(groups, threads, [&](int grp, int worker) {
+        if (!sessions[worker]) sessions[worker] = model.newSession(cfg.group);
+        const int begin = grp * cfg.group, end = std::min(games, begin + cfg.group);
+        std::vector<int> group(end - begin);
+        std::iota(group.begin(), group.end(), begin);
+        reanalyseGroup(model, cfg, seed, group, *sessions[worker], records, perGame);
+    });
+    if (!stats) return;
+    long positions = 0, policyN = 0, valueN = 0;
+    double policySum = 0, valueSum = 0;
+    for (const ReanalyseGameStats& s : perGame) {
+        positions += s.positions;
+        policyN += s.policyN;
+        valueN += s.valueN;
+        policySum += s.policySum;
+        valueSum += s.valueSum;
+    }
+    stats->seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    stats->games = games;
+    stats->positions = positions;
+    stats->policyChange = policyN ? policySum / policyN : 0.0;
+    stats->valueChange = valueN ? valueSum / valueN : 0.0;
 }
 
 MuZeroPlayer::MuZeroPlayer(const Model& model, const MctsConfig& cfg, int temperatureMoves, std::string name)

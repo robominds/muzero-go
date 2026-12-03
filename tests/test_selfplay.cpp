@@ -458,6 +458,166 @@ static void test_no_pass_before_league() {
     std::printf("test_no_pass_before_league passed\n");
 }
 
+// ---- Reanalyse ----
+
+// A different network from varyingModel(): shifted values and a different prior.
+static FakeModel shiftedModel(float shift) {
+    const auto fix = [shift](FakeOutput& o) {
+        for (int a = 0; a < kActions; ++a) o.logits[a] += 0.3f * static_cast<float>(a % 3);
+        o.value = std::max(-1.0f, std::min(1.0f, o.value + shift));
+    };
+    return FakeModel(kDims, 2, [fix](const float*, FakeOutput& o) { varyOutput(o.hidden.data(), o); fix(o); },
+                     [fix](const float* parent, int, FakeOutput& o) { varyOutput(parent, o); fix(o); });
+}
+
+static std::vector<GameRecord*> pointers(std::vector<GameRecord>& v) {
+    std::vector<GameRecord*> p;
+    for (GameRecord& r : v) p.push_back(&r);
+    return p;
+}
+
+// Everything reanalysis must leave alone.
+static bool sameFixed(const GameRecord& a, const GameRecord& b) {
+    return a.boardSize == b.boardSize && a.komi == b.komi && a.moves == b.moves && a.stones == b.stones &&
+           a.resultForBlack == b.resultForBlack && a.policyMask == b.policyMask && a.trainValue == b.trainValue &&
+           a.policies.size() == b.policies.size() && a.rootValues.size() == b.rootValues.size();
+}
+
+static void test_reanalyse_overwrites_targets() {
+    const auto original = playSelfPlay(varyingModel(), config(12, 2), 4, 5, 1);
+    auto copies = original;
+    const FakeModel other = shiftedModel(0.3f);
+    ReanalyseStats stats;
+    reanalyseGames(other, config(12, 2), pointers(copies), 77, 1, &stats);
+    long total = 0;
+    for (int i = 0; i < 4; ++i) {
+        const GameRecord& r = copies[i];
+        assert(r.reanalysed && !original[i].reanalysed);
+        assert(sameFixed(r, original[i]));
+        const int T = r.length();
+        total += T;
+        Game g(5, r.komi, defaultMaxMoves(5));
+        bool valuesDiffer = false;
+        for (int p = 0; p < T; ++p) {
+            const std::vector<int> legal = rootLegalActions(g, 0);
+            const float* pi = r.policies.data() + static_cast<size_t>(p) * kActions;
+            double sum = 0;
+            for (int a = 0; a < kActions; ++a) {
+                sum += pi[a];
+                if (std::find(legal.begin(), legal.end(), a) == legal.end()) assert(pi[a] == 0.0f);
+            }
+            assert(std::fabs(sum - 1.0) < 1e-5);
+            valuesDiffer |= r.rootValues[p] != original[i].rootValues[p];
+            g.play(r.moves[p]);
+        }
+        assert(valuesDiffer);
+    }
+    assert(stats.games == 4 && stats.positions == total);
+    assert(stats.policyChange > 0 && stats.valueChange > 0);
+    std::printf("test_reanalyse_overwrites_targets passed\n");
+}
+
+static void test_reanalyse_no_noise() {
+    const auto original = playSelfPlay(varyingModel(), config(12, 2), 3, 5, 1);
+    const FakeModel other = shiftedModel(0.2f);
+    SelfPlayConfig noisy = config(12, 2), quiet = config(12, 2);
+    noisy.mcts.addNoise = true;
+    quiet.mcts.addNoise = false;
+    auto a = original, b = original;
+    reanalyseGames(other, noisy, pointers(a), 9, 1);
+    reanalyseGames(other, quiet, pointers(b), 9, 1);
+    for (int i = 0; i < 3; ++i) assert(sameRecord(a[i], b[i]) && a[i].reanalysed && b[i].reanalysed);
+    std::printf("test_reanalyse_no_noise passed\n");
+}
+
+static void test_reanalyse_workers_independent() {
+    const auto original = playSelfPlay(varyingModel(), config(10, 2), 9, 13, 1);
+    const FakeModel other = shiftedModel(-0.2f);
+    auto one = original, three = original;
+    ReanalyseStats s1, s3;
+    reanalyseGames(other, config(10, 2), pointers(one), 21, 1, &s1);
+    reanalyseGames(other, config(10, 2), pointers(three), 21, 3, &s3);
+    for (int i = 0; i < 9; ++i) assert(sameRecord(one[i], three[i]));
+    assert(s1.games == s3.games && s1.positions == s3.positions);
+    assert(s1.policyChange == s3.policyChange && s1.valueChange == s3.valueChange);
+    std::printf("test_reanalyse_workers_independent passed\n");
+}
+
+// A short game with a pass at move 1, as a league bot could record before noPassBefore.
+static GameRecord earlyPassRecord() {
+    Game g(5, 24.5f, 12);
+    const int pass = g.board().passAction();
+    std::vector<float> policies;
+    std::vector<float> values;
+    for (int t = 0; !g.isTerminal(); ++t) {
+        int move = pass;
+        if (t != 1)
+            for (int a : g.legalActions())
+                if (a != pass) { move = a; break; }
+        policies.insert(policies.end(), kActions, 0.0f);
+        values.push_back(0.0f);
+        g.play(move);
+    }
+    GameRecord r = recordFromGame(g, policies, values);
+    r.policyMask.assign(r.length(), 0);
+    for (int p = 0; p < r.length(); p += 2) r.policyMask[p] = 1;
+    assert(r.moves[1] == pass);
+    return r;
+}
+
+static void test_reanalyse_league_record() {
+    // Games against the random bot, reanalysed with a no-pass rule.
+    auto recs = leagueVsRandom();
+    recs.push_back(earlyPassRecord());
+    auto copies = recs;
+    SelfPlayConfig cfg = config(10, 3);
+    cfg.noPassBefore = 6;
+    reanalyseGames(shiftedModel(0.1f), cfg, pointers(copies), 4, 2);
+    for (size_t i = 0; i < recs.size(); ++i) {
+        const GameRecord& r = copies[i];
+        assert(r.reanalysed && sameFixed(r, recs[i]));
+        assert(r.moves == recs[i].moves);
+        for (int p = 0; p < r.length(); ++p) {
+            const float* pi = r.policies.data() + static_cast<size_t>(p) * kActions;
+            double sum = 0;
+            for (int a = 0; a < kActions; ++a) sum += pi[a];
+            assert(std::fabs(sum - 1.0) < 1e-5);
+            if (p < 6) assert(pi[kActions - 1] == 0.0f);
+        }
+    }
+    std::printf("test_reanalyse_league_record passed\n");
+}
+
+static void test_reanalyse_capped_game() {
+    SelfPlayConfig cfg = config(8, 2);
+    cfg.maxMoves = 9;
+    auto recs = playSelfPlay(varyingModel(), cfg, 3, 3, 1);
+    for (const GameRecord& r : recs) assert(!r.endedByPasses() && r.length() == 9);
+    reanalyseGames(shiftedModel(0.2f), cfg, pointers(recs), 8, 1);
+    for (const GameRecord& r : recs) {
+        assert(r.reanalysed && !r.endedByPasses());
+        assert(r.length() == 9 && static_cast<int>(r.rootValues.size()) == 9);
+        assert(static_cast<int>(r.policies.size()) == 9 * kActions);
+    }
+    std::printf("test_reanalyse_capped_game passed\n");
+}
+
+static void test_reanalyse_stats() {
+    auto recs = playSelfPlay(varyingModel(), config(10, 1), 1, 6, 1);
+    const FakeModel other = shiftedModel(0.25f);
+    ReanalyseStats first, second;
+    reanalyseGames(other, config(10, 1), pointers(recs), 2, 1, &first);
+    reanalyseGames(other, config(10, 1), pointers(recs), 2, 1, &second);
+    assert(first.policyChange > 0 && first.valueChange > 0);
+    assert(second.policyChange == 0 && second.valueChange == 0);
+    assert(second.games == 1 && second.positions == first.positions);
+    // An empty call does nothing.
+    ReanalyseStats none;
+    reanalyseGames(other, config(10, 1), {}, 2, 1, &none);
+    assert(none.games == 0 && none.positions == 0);
+    std::printf("test_reanalyse_stats passed\n");
+}
+
 int main() {
     test_selfplay_finishes();
     test_selfplay_workers_independent();
@@ -472,6 +632,12 @@ int main() {
     test_root_legal_actions();
     test_no_pass_before_selfplay();
     test_no_pass_before_league();
+    test_reanalyse_overwrites_targets();
+    test_reanalyse_no_noise();
+    test_reanalyse_workers_independent();
+    test_reanalyse_league_record();
+    test_reanalyse_capped_game();
+    test_reanalyse_stats();
     std::printf("test_selfplay: all tests passed\n");
     return 0;
 }

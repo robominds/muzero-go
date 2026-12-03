@@ -85,6 +85,24 @@ std::vector<GameRecord> playLeagueGames(const Model& learner, const std::vector<
                                         const std::vector<int>& opponentOf, const SelfPlayConfig& cfg,
                                         uint64_t seed, int workers, SelfPlayStats* stats = nullptr);
 
+struct ReanalyseStats {
+    double seconds = 0;        // wall time of the call
+    int games = 0;
+    long positions = 0;        // searches run (sum of T)
+    double policyChange = 0;   // mean over positions where policyTrainedAt(p) of 0.5 * sum |new - old|
+    double valueChange = 0;    // mean over positions where the old v was usable of |new v - old v|
+};
+
+// Re-searches every position p < T of each record with `model`, overwriting
+// policies[p] and rootValues[p] in place and setting reanalysed. No root
+// noise whatever cfg.mcts.addNoise says; cfg.mcts.simulations, cfg.noPassBefore,
+// cfg.maxMoves and cfg.group apply. records[i] draws from Rng(deriveSeed(seed, i));
+// groups of cfg.group consecutive indices go to `workers` threads, so the
+// result does not depend on `workers`. Pointers must be distinct and non-null.
+// The recorded move is played at every position whatever the search chose.
+void reanalyseGames(const Model& model, const SelfPlayConfig& cfg, const std::vector<GameRecord*>& records,
+                    uint64_t seed, int workers, ReanalyseStats* stats = nullptr);
+
 // Search player for arena and GTP: no noise, sample ∝ visits for the first `temperatureMoves`
 // moves, then argmax. One session per player instance.
 class MuZeroPlayer : public Player {
