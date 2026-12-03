@@ -2109,8 +2109,52 @@ random slot, the move also brought early passing, which costs games
 against opponents that do not pass back. The random member, whose games
 keep value targets, is the one opponent in training that punishes an early
 pass, and with it early passing stayed at generation 550's level. It is
-one seed. Generations 651–750 continue the run with a second learning
-rate cycle (0.002 at 651 to 0.0002 at 751).
+one seed.
+
+### Generations 651–750: a second learning rate cycle
+
+The same run continued with the rate raised again, 0.002 at generation
+651 falling to 0.0002 at 751, everything else unchanged:
+
+```
+./build/mzgo_train --resume runs/9x9-lgr400-s1 --set generations=750 \
+    --set lr_init=6324.55532 --set lr_decay_rate=0.1 --set lr_decay_steps=40000 \
+    --set workers=6 --set train_threads=6
+```
+
+| Generations | vs random | vs `rollout:200` | Self-play length | Replacements |
+|---|---|---|---|---|
+| 651–660 | 0.96 | 0.86 | 95 | 0 |
+| 671–680 | 0.93 | 0.90 | 90 | 2 |
+| 691–700 | 0.97 | 0.92 | 93 | 2 |
+| 711–720 | 0.98 | 0.93 | 94 | 3 |
+| 731–740 | 0.99 | 0.97 | 98 | 1 |
+| 741–750 | 0.98 | 0.97 | 96 | 3 |
+
+200-game matches (seed 7), 100-game matches against `alphazero-go`
+(seeds 91–93), and the pass check. Against generation 150 the first
+match moved from 0.20 at generation 650 to 0.09 at 750, so both were
+played 200 more games with new seeds (101–104), for 300 each:
+
+| Generation | Random bot | `rollout:1000` | `alphazero-go` gen 50 | `alphazero-go` gen 150 | Own passes a game | First pass, move |
+|---|---|---|---|---|---|---|
+| 650 | 0.97 | 0.855 | 0.55 (22 B, 33 W) | 0.17 (51/300; 3 B, 48 W) | 10.0 | 64 |
+| 700 | 0.985 | 0.89 | | 0.14 (1 B, 13 W) | 8.6 | 66 |
+| 750 | 0.99 | 0.905 | 0.71 (37 B, 34 W) | 0.077 (23/300; 5 B, 18 W) | 8.0 | 66 |
+
+Generation 750 is the best yet against the bots and against
+`alphazero-go` generation 50 (+156 Elo, +81 to +230), now about even as
+Black and White; early passing stayed at generation 550's level through
+the second cycle. Against generation 150 it got worse, and the 300 games
+each show it is real: 0.17 ± 0.04 at 650 (−275 Elo) against 0.077 ± 0.03
+at 750 (−430 Elo), the loss almost all in its games as White (48 wins of
+150 to 18). So the second cycle traded strength against a stronger
+opponent for strength against weaker ones: against generation 50, whose
+rating is 477 Elo below generation 150's, it gained about 120 Elo, and
+against generation 150 it lost about 150. Strength here is not one
+number; a ladder of more than two `alphazero-go` generations would show
+where along it the network sits. The held-out value error was 0.30
+(0.27 at 650), not comparable with earlier runs for the reason above.
 
 ## What changed because of these results
 
