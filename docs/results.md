@@ -2151,10 +2151,37 @@ at 750 (−430 Elo), the loss almost all in its games as White (48 wins of
 150 to 18). So the second cycle traded strength against a stronger
 opponent for strength against weaker ones: against generation 50, whose
 rating is 477 Elo below generation 150's, it gained about 120 Elo, and
-against generation 150 it lost about 150. Strength here is not one
-number; a ladder of more than two `alphazero-go` generations would show
-where along it the network sits. The held-out value error was 0.30
-(0.27 at 650), not comparable with earlier runs for the reason above.
+against generation 150 it lost about 150. The held-out value error was
+0.30 (0.27 at 650), not comparable with earlier runs for the reason
+above.
+
+### A wider `alphazero-go` ladder
+
+Generations 650 and 750 against six `9x9-scratch` generations, 100 games
+each (seeds 111–118 for 75, 100, 125 and 200; 300 games against 150).
+Only generations 50, 150 and 250 of that run have ratings against GNU Go;
+its own self-play Elo (a chain of 20-game matches) orders the rest:
+
+| `alphazero-go` | Self-play Elo | vs GNU Go | Generation 650 | Generation 750 |
+|---|---|---|---|---|
+| gen 50 | 1599 | −512 | 0.55 (22 B, 33 W) | 0.71 (37 B, 34 W) |
+| gen 75 | 1866 | | 0.52 (23 B, 29 W) | 0.49 (29 B, 20 W) |
+| gen 100 | 1898 | | 0.20 (3 B, 17 W) | 0.25 (5 B, 20 W) |
+| gen 125 | 2033 | | 0.35 (2 B, 33 W) | 0.13 (6 B, 7 W) |
+| gen 150 | 2127 | −35 | 0.17 (3 B, 48 W of 150 each) | 0.077 (5 B, 18 W of 150 each) |
+| gen 200 | 2148 | | 0.21 (1 B, 20 W) | 0.14 (6 B, 8 W) |
+
+Both sit at about `alphazero-go` generation 75. Against generations 100
+to 200 together generation 650 scored 127 of 600 (0.21) and generation
+750 75 of 600 (0.125), so 750 is the weaker against the stronger
+networks and the stronger only against generation 50. The ladder is not
+monotone: generation 650 does better against 125 than against 100. The
+colors tell more than the totals. Generation 650 wins almost only as
+White against everything from generation 100 up (1–3 wins of 50 as
+Black, 17–33 as White, 48 of 150 against generation 150); generation 750
+wins a few more as Black (5–6) and far fewer as White (5–20). With komi
+7.5 White is the easier side here, and generation 650's White play
+against these networks is what the second learning rate cycle lost.
 
 ## What changed because of these results
 
