@@ -42,13 +42,70 @@ struct GroupPlayers {
     ModelSession* opponent = nullptr;
 };
 
+// Scratch buffers and model facts shared by the lockstep steps of playGroup and reanalyseGroup.
+struct LockstepContext {
+    LockstepContext(const Model& model, int noPassBefore)
+        : dims(model.dims()), history(model.history()), passPlane(model.passPlane()), noPassBefore(noPassBefore),
+          obsSize(numPlanes(history, passPlane) * dims.area()), hs(dims.hiddenSize()) {}
+    ModelDims dims;
+    int history;
+    bool passPlane;
+    int noPassBefore, obsSize, hs;
+    std::vector<float> obs, parents;
+    std::vector<int> actions, depths, batch;     // batch: positions in `live` of this call's rows
+    ModelOutput out;
+};
+
+// Entries `live` that are at a root and satisfy `pick`: one batched initial inference through `session`,
+// then each entry's search begins. Entry types expose game, search, rng and atRoot.
+template <class Live, class Pick>
+void beginRoots(LockstepContext& c, ModelSession& session, std::vector<std::unique_ptr<Live>>& live, Pick pick) {
+    c.batch.clear();
+    for (size_t k = 0; k < live.size(); ++k)
+        if (live[k]->atRoot && pick(*live[k])) c.batch.push_back(static_cast<int>(k));
+    if (c.batch.empty()) return;
+    c.obs.resize(c.batch.size() * static_cast<size_t>(c.obsSize));
+    for (size_t b = 0; b < c.batch.size(); ++b)
+        encodeGame(live[c.batch[b]]->game, c.history, 0, c.obs.data() + b * c.obsSize, c.passPlane);
+    session.initialInference(c.obs.data(), static_cast<int>(c.batch.size()), c.out);
+    for (size_t b = 0; b < c.batch.size(); ++b) {
+        auto& g = *live[c.batch[b]];
+        const auto& moves = g.game.moves();
+        const bool previousMoveWasPass = !moves.empty() && moves.back() == g.game.board().passAction();
+        g.search.beginRoot(c.out.hidden.data() + b * c.hs, c.out.logits.data() + b * c.dims.actions(), c.out.values[b],
+                           rootLegalActions(g.game, c.noPassBefore), previousMoveWasPass, g.rng);
+        g.atRoot = false;
+    }
+}
+
+// One simulation in every unfinished search of the entries satisfying `pick`: one batched recurrent inference.
+template <class Live, class Pick>
+void simulateOnce(LockstepContext& c, ModelSession& session, std::vector<std::unique_ptr<Live>>& live, Pick pick) {
+    c.batch.clear();
+    c.actions.clear();
+    c.depths.clear();
+    c.parents.clear();
+    for (size_t k = 0; k < live.size(); ++k) {
+        if (live[k]->search.finished() || !pick(*live[k])) continue;
+        const LeafRequest req = live[k]->search.selectLeaf();
+        c.batch.push_back(static_cast<int>(k));
+        c.actions.push_back(req.action);
+        c.depths.push_back(req.depth);     // the games' leaves sit at different depths
+        c.parents.insert(c.parents.end(), req.parentHidden, req.parentHidden + c.hs);
+    }
+    if (c.batch.empty()) return;
+    session.recurrentInference(c.parents.data(), c.actions.data(), c.depths.data(), static_cast<int>(c.batch.size()),
+                               c.out);
+    for (size_t b = 0; b < c.batch.size(); ++b)
+        live[c.batch[b]]->search.expandLeaf(c.out.hidden.data() + b * c.hs,
+                                            c.out.logits.data() + b * c.dims.actions(), c.out.values[b],
+                                            c.out.rewards[b]);
+}
+
 // Plays the games `games` (game indices) in lockstep.
 void playGroup(const Model& model, const SelfPlayConfig& cfg, uint64_t seed, const std::vector<int>& games,
                const GroupPlayers& players, std::vector<GameRecord>& records, std::vector<GameStats>& stats) {
     const ModelDims dims = model.dims();
-    const int history = model.history();
-    const bool passPlane = model.passPlane();
-    const int obsSize = numPlanes(history, passPlane) * dims.area(), hs = dims.hiddenSize();
 
     std::vector<std::unique_ptr<LiveGame>> live;
     for (int i : games)
@@ -80,9 +137,7 @@ void playGroup(const Model& model, const SelfPlayConfig& cfg, uint64_t seed, con
     const std::vector<float> zeroPolicy(dims.actions(), 0.0f);
     ModelSession* const sessions[2] = {players.learner, players.opponent};   // by side: learner, opponent
 
-    std::vector<float> obs, parents;
-    std::vector<int> actions, depths, batch;       // batch: positions in `live` of this call's rows
-    ModelOutput out;
+    LockstepContext ctx(model, cfg.noPassBefore);
     while (!live.empty()) {
         // 0. The random bot moves at once: no search, a zero policy row and root value 0.
         if (bot) {
@@ -96,48 +151,14 @@ void playGroup(const Model& model, const SelfPlayConfig& cfg, uint64_t seed, con
         }
 
         // 1. Games starting a move: per side, one batched initial inference for their roots.
-        for (int side = 0; side < 2; ++side) {
-            if (!sessions[side]) continue;
-            batch.clear();
-            for (size_t k = 0; k < live.size(); ++k)
-                if (live[k]->atRoot && learnerToMove(*live[k]) == (side == 0)) batch.push_back(static_cast<int>(k));
-            if (batch.empty()) continue;
-            obs.resize(batch.size() * static_cast<size_t>(obsSize));
-            for (size_t b = 0; b < batch.size(); ++b)
-                encodeGame(live[batch[b]]->game, history, 0, obs.data() + b * obsSize, passPlane);
-            sessions[side]->initialInference(obs.data(), static_cast<int>(batch.size()), out);
-            for (size_t b = 0; b < batch.size(); ++b) {
-                LiveGame& g = *live[batch[b]];
-                const auto& moves = g.game.moves();
-                const bool previousMoveWasPass = !moves.empty() && moves.back() == g.game.board().passAction();
-                g.search.beginRoot(out.hidden.data() + b * hs, out.logits.data() + b * dims.actions(),
-                                   out.values[b], rootLegalActions(g.game, cfg.noPassBefore), previousMoveWasPass, g.rng);
-                g.atRoot = false;
-            }
-        }
+        for (int side = 0; side < 2; ++side)
+            if (sessions[side])
+                beginRoots(ctx, *sessions[side], live, [&](const LiveGame& g) { return learnerToMove(g) == (side == 0); });
 
         // 2. One simulation in every unfinished search: per side, one batched recurrent inference.
-        for (int side = 0; side < 2; ++side) {
-            if (!sessions[side]) continue;
-            batch.clear();
-            actions.clear();
-            depths.clear();
-            parents.clear();
-            for (size_t k = 0; k < live.size(); ++k) {
-                if (live[k]->search.finished() || learnerToMove(*live[k]) != (side == 0)) continue;
-                const LeafRequest req = live[k]->search.selectLeaf();
-                batch.push_back(static_cast<int>(k));
-                actions.push_back(req.action);
-                depths.push_back(req.depth);     // the games' leaves sit at different depths
-                parents.insert(parents.end(), req.parentHidden, req.parentHidden + hs);
-            }
-            if (batch.empty()) continue;
-            sessions[side]->recurrentInference(parents.data(), actions.data(), depths.data(),
-                                               static_cast<int>(batch.size()), out);
-            for (size_t b = 0; b < batch.size(); ++b)
-                live[batch[b]]->search.expandLeaf(out.hidden.data() + b * hs, out.logits.data() + b * dims.actions(),
-                                                  out.values[b], out.rewards[b]);
-        }
+        for (int side = 0; side < 2; ++side)
+            if (sessions[side])
+                simulateOnce(ctx, *sessions[side], live, [&](const LiveGame& g) { return learnerToMove(g) == (side == 0); });
 
         // 3. Finished searches: record the search, play the move, retire ended games.
         for (size_t k = 0; k < live.size();) {
@@ -183,13 +204,11 @@ void reduceStats(const std::vector<GameRecord>& records, const std::vector<GameS
 // One record being reanalysed: replays its moves while searching each position.
 struct ReanalyseGame {
     ReanalyseGame(GameRecord& rec, const SelfPlayConfig& cfg, const ModelDims& dims, uint64_t seed, MctsConfig mcts)
-        : record(&rec), game(rec.boardSize, rec.komi, cfg.maxMoves), search(mcts, dims), rng(seed),
-          wasReanalysed(rec.reanalysed) {}
+        : record(&rec), game(rec.boardSize, rec.komi, std::max(cfg.maxMoves, rec.length())), search(mcts, dims), rng(seed) {}
     GameRecord* record;
     Game game;
     Search search;
     Rng rng;
-    bool wasReanalysed;      // the record's flag when the call began: whether old values are usable
     int p = 0;               // position being searched; game.moveCount() == p
     bool atRoot = true;
 };
@@ -204,9 +223,7 @@ void reanalyseGroup(const Model& model, const SelfPlayConfig& cfg, uint64_t seed
                     ModelSession& session, const std::vector<GameRecord*>& records,
                     std::vector<ReanalyseGameStats>& stats) {
     const ModelDims dims = model.dims();
-    const int history = model.history();
-    const bool passPlane = model.passPlane();
-    const int obsSize = numPlanes(history, passPlane) * dims.area(), hs = dims.hiddenSize(), na = dims.actions();
+    const int na = dims.actions();
     MctsConfig mcts = cfg.mcts;
     mcts.addNoise = false;
 
@@ -219,48 +236,11 @@ void reanalyseGroup(const Model& model, const SelfPlayConfig& cfg, uint64_t seed
         index.push_back(i);
     }
 
-    std::vector<float> obs, parents;
-    std::vector<int> actions, depths, batch;
-    ModelOutput out;
+    LockstepContext ctx(model, cfg.noPassBefore);
+    const auto all = [](const ReanalyseGame&) { return true; };
     while (!live.empty()) {
-        // 1. Roots: one batched initial inference.
-        batch.clear();
-        for (size_t k = 0; k < live.size(); ++k)
-            if (live[k]->atRoot) batch.push_back(static_cast<int>(k));
-        if (!batch.empty()) {
-            obs.resize(batch.size() * static_cast<size_t>(obsSize));
-            for (size_t b = 0; b < batch.size(); ++b)
-                encodeGame(live[batch[b]]->game, history, 0, obs.data() + b * obsSize, passPlane);
-            session.initialInference(obs.data(), static_cast<int>(batch.size()), out);
-            for (size_t b = 0; b < batch.size(); ++b) {
-                ReanalyseGame& g = *live[batch[b]];
-                const auto& moves = g.game.moves();
-                const bool previousMoveWasPass = !moves.empty() && moves.back() == g.game.board().passAction();
-                g.search.beginRoot(out.hidden.data() + b * hs, out.logits.data() + b * na, out.values[b],
-                                   rootLegalActions(g.game, cfg.noPassBefore), previousMoveWasPass, g.rng);
-                g.atRoot = false;
-            }
-        }
-
-        // 2. One simulation in every unfinished search: one batched recurrent inference.
-        batch.clear();
-        actions.clear();
-        depths.clear();
-        parents.clear();
-        for (size_t k = 0; k < live.size(); ++k) {
-            if (live[k]->search.finished()) continue;
-            const LeafRequest req = live[k]->search.selectLeaf();
-            batch.push_back(static_cast<int>(k));
-            actions.push_back(req.action);
-            depths.push_back(req.depth);
-            parents.insert(parents.end(), req.parentHidden, req.parentHidden + hs);
-        }
-        if (!batch.empty()) {
-            session.recurrentInference(parents.data(), actions.data(), depths.data(), static_cast<int>(batch.size()), out);
-            for (size_t b = 0; b < batch.size(); ++b)
-                live[batch[b]]->search.expandLeaf(out.hidden.data() + b * hs, out.logits.data() + b * na, out.values[b],
-                                                  out.rewards[b]);
-        }
+        beginRoots(ctx, session, live, all);       // 1. roots: one batched initial inference
+        simulateOnce(ctx, session, live, all);     // 2. one simulation in every unfinished search
 
         // 3. Finished searches: overwrite the targets, replay the recorded move, retire done records.
         for (size_t k = 0; k < live.size();) {
@@ -277,7 +257,8 @@ void reanalyseGroup(const Model& model, const SelfPlayConfig& cfg, uint64_t seed
                 s.policySum += 0.5 * change;
                 ++s.policyN;
             }
-            if (g.wasReanalysed || rec.policyTrainedAt(g.p)) {
+            // rec.reanalysed is set only when the record finishes, so here it is the flag from the call's start.
+            if (rec.searchValueUsableAt(g.p)) {
                 s.valueSum += std::fabs(static_cast<double>(r.rootValue) - rec.rootValues[g.p]);
                 ++s.valueN;
             }

@@ -96,7 +96,8 @@ struct ReanalyseStats {
 // Re-searches every position p < T of each record with `model`, overwriting
 // policies[p] and rootValues[p] in place and setting reanalysed. No root
 // noise whatever cfg.mcts.addNoise says; cfg.mcts.simulations, cfg.noPassBefore,
-// cfg.maxMoves and cfg.group apply. records[i] draws from Rng(deriveSeed(seed, i));
+// and cfg.group apply; cfg.maxMoves is raised to a record's length when the
+// record is longer, so the replay never stops early. records[i] draws from Rng(deriveSeed(seed, i));
 // groups of cfg.group consecutive indices go to `workers` threads, so the
 // result does not depend on `workers`. Pointers must be distinct and non-null.
 // The recorded move is played at every position whatever the search chose.

@@ -602,6 +602,25 @@ static void test_reanalyse_capped_game() {
     std::printf("test_reanalyse_capped_game passed\n");
 }
 
+static void test_reanalyse_longer_than_max_moves() {
+    SelfPlayConfig big = config(8, 2);
+    big.maxMoves = 14;
+    auto recs = playSelfPlay(varyingModel(), big, 3, 3, 1);
+    SelfPlayConfig small = big;
+    small.maxMoves = 5;
+    for (const GameRecord& r : recs) assert(r.length() > small.maxMoves);
+    reanalyseGames(shiftedModel(0.2f), small, pointers(recs), 8, 1);
+    for (const GameRecord& r : recs) {
+        assert(r.reanalysed && r.length() > small.maxMoves);
+        for (int p = 0; p < r.length(); ++p) {
+            double sum = 0;
+            for (int a = 0; a < kActions; ++a) sum += r.policies[static_cast<size_t>(p) * kActions + a];
+            assert(std::fabs(sum - 1.0) < 1e-5);
+        }
+    }
+    std::printf("test_reanalyse_longer_than_max_moves passed\n");
+}
+
 static void test_reanalyse_stats() {
     auto recs = playSelfPlay(varyingModel(), config(10, 1), 1, 6, 1);
     const FakeModel other = shiftedModel(0.25f);
@@ -637,6 +656,7 @@ int main() {
     test_reanalyse_workers_independent();
     test_reanalyse_league_record();
     test_reanalyse_capped_game();
+    test_reanalyse_longer_than_max_moves();
     test_reanalyse_stats();
     std::printf("test_selfplay: all tests passed\n");
     return 0;
