@@ -56,6 +56,8 @@ std::vector<Field> fields(RunConfig& c) {
         {"league_random_slots", Kind::Int, &c.leagueRandomSlots},
         {"league_random_value", Kind::Bool, &c.leagueRandomValue},
         {"no_pass_before", Kind::Int, &c.noPassBefore},
+        {"reanalyse_games", Kind::Int, &c.reanalyseGames},
+        {"value_target_mix", Kind::Float, &c.valueTargetMix},
         {"replay_games", Kind::Int, &c.replayGames},
         {"train_steps", Kind::Int, &c.trainSteps},
         {"batch_size", Kind::Int, &c.batchSize},
@@ -235,6 +237,8 @@ void validate(const RunConfig& c) {
     if (c.maxMoves < 0) bad("max_moves", "must be >= 0 (0 = 2 * n * n)");
     if (c.sgfPerGeneration < 0) bad("sgf_per_generation", "must be >= 0");
     if (c.noPassBefore < 0) bad("no_pass_before", "must be >= 0 (0 = off)");
+    if (c.reanalyseGames < 0 || c.reanalyseGames > c.replayGames) bad("reanalyse_games", "must be in 0..replay_games (0 = off)");
+    if (!(c.valueTargetMix >= 0 && c.valueTargetMix <= 1)) bad("value_target_mix", "must be in 0..1");
     if (c.leagueSize < 0 || c.leagueSize > 8) bad("league_size", "must be in 0..8 (0 = no league)");
     if (!(c.leagueFraction >= 0 && c.leagueFraction <= 1)) bad("league_fraction", "must be in 0..1");
     if (!(c.leagueReplaceScore >= 0 && c.leagueReplaceScore <= 1)) bad("league_replace_score", "must be in 0..1");

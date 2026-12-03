@@ -71,8 +71,12 @@ std::string leagueSgfPath(const std::string& runDir, int generation, int index) 
     return runDir + buf;
 }
 
-// With a league (league_size > 0), six league columns follow the others.
-std::string logHeader(int K, bool league) {
+// With a league (league_size > 0), six league columns follow the others; with
+// reanalyse_games > 0, five reanalyse columns follow those.
+const char* const kReanalyseColumns =
+    ",reanalyse_games,reanalyse_positions,seconds_reanalyse,reanalyse_policy_change,reanalyse_value_change";
+
+std::string logHeader(int K, bool league, bool reanalyse) {
     std::string h =
         "generation,seconds_selfplay,seconds_train,games,mean_length,capped_games,mean_depth,max_depth,"
         "past_end_fraction,lr,loss_total";
@@ -82,7 +86,16 @@ std::string logHeader(int K, bool league) {
     h += ",arena_prev,arena_rollout,arena_random,replay_games,replay_positions";
     if (league)
         h += ",league_members,league_scores,league_replaced,league_mean_length,league_capped_games,league_positions";
+    if (reanalyse) h += kReanalyseColumns;
     return h;
+}
+
+std::string readTextFile(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) throw std::runtime_error("cannot open " + path);
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
 }
 
 void appendLine(const std::string& path, const std::string& line) {
@@ -168,7 +181,7 @@ Trainer Trainer::startNew(const RunConfig& cfg, const std::string& runDir) {
     writeFileAtomically(configPath(runDir), configToString(cfg));
     saveNetwork(*t.net_, checkpointPath(runDir, 0));
     t.writeState();
-    writeFileAtomically(logPath(runDir), logHeader(cfg.unrollSteps, cfg.leagueSize > 0) + "\n");
+    writeFileAtomically(logPath(runDir), logHeader(cfg.unrollSteps, cfg.leagueSize > 0, cfg.reanalyseGames > 0) + "\n");
     return t;
 }
 
@@ -288,6 +301,18 @@ Trainer Trainer::resume(const std::string& runDir, const std::vector<std::string
     // replay_games override (the oldest games beyond it are dropped).
     for (int i = 0; i < replay->games(); ++i) t.replay_.add(replay->game(i));
     writeFileAtomically(configPath(runDir), configToString(cfg));
+    // Reanalyse turned on for a run whose log has no reanalyse columns: the
+    // header gains them (once); the rows already there stay as they are.
+    if (cfg.reanalyseGames > 0 && fs::exists(logPath(runDir))) {
+        const std::string text = readTextFile(logPath(runDir));
+        const size_t eol = text.find('\n');
+        if (eol != std::string::npos) {
+            const std::string suffix = ",reanalyse_value_change";
+            const std::string first = text.substr(0, eol);
+            if (first.size() < suffix.size() || first.compare(first.size() - suffix.size(), suffix.size(), suffix) != 0)
+                writeFileAtomically(logPath(runDir), first + kReanalyseColumns + text.substr(eol));
+        }
+    }
     return t;
 }
 
@@ -422,12 +447,36 @@ void Trainer::runGeneration() {
     for (const GameRecord& rec : leagueRecords) leaguePositions += rec.length();
 
     // 2. Into the replay window: the self-play games, then the league games.
+    const int added = static_cast<int>(records.size() + leagueRecords.size());
     for (GameRecord& rec : records) replay_.add(std::move(rec));
     for (size_t i = 0; i < leagueRecords.size(); ++i) {
         GameRecord& rec = leagueRecords[i];
         if (!(cfg_.leagueValue || (cfg_.leagueRandomValue && league_[opponentOf[i]].isRandom())))
             rec.trainValue = false;
         replay_.add(std::move(rec));
+    }
+
+    // 2b. Reanalyse: re-search some of the older games (not this
+    // generation's own) with the network that just played, before it trains.
+    ReanalyseStats rstats;
+    if (cfg_.reanalyseGames > 0) {
+        const auto reStart = Clock::now();
+        const int candidates = std::max(0, replay_.games() - added);
+        const int count = std::min(cfg_.reanalyseGames, candidates);
+        std::vector<int> index(static_cast<size_t>(candidates));
+        for (int i = 0; i < candidates; ++i) index[static_cast<size_t>(i)] = i;
+        Rng pick(deriveSeed(cfg_.seed, static_cast<uint64_t>(g), 5));
+        for (int i = 0; i < count; ++i)   // partial Fisher-Yates
+            std::swap(index[static_cast<size_t>(i)], index[static_cast<size_t>(i + pick.below(candidates - i))]);
+        index.resize(static_cast<size_t>(count));
+        std::sort(index.begin(), index.end());
+        std::vector<GameRecord*> picks;
+        for (int i : index) picks.push_back(&replay_.mutableGame(i));
+        if (!picks.empty()) {
+            const NetworkModel model(*net_, *backend_);
+            reanalyseGames(model, sp, picks, deriveSeed(cfg_.seed, static_cast<uint64_t>(g), 6), workers, &rstats);
+        }
+        rstats.seconds = secondsSince(reStart);
     }
 
     // 3. Training. Step s's batch comes from its own seed, so neither the
@@ -442,7 +491,8 @@ void Trainer::runGeneration() {
     TrainBatch batch;
     for (int s = 1; s <= cfg_.trainSteps; ++s) {
         Rng rng(deriveSeed(cfg_.seed, static_cast<uint64_t>(g), 2, static_cast<uint64_t>(s)));
-        replay_.sampleBatch(cfg_.batchSize, K, cfg_.history, cfg_.passPlane, cfg_.symmetryAugment, rng, batch);
+        replay_.sampleBatch(cfg_.batchSize, K, cfg_.history, cfg_.passPlane, cfg_.symmetryAugment, rng, batch,
+                            cfg_.valueTargetMix);
         const float lr = exponentialLr(cfg_.lrInit, cfg_.lrDecayRate, cfg_.lrDecaySteps, globalStep_);
         const UnrollLoss loss = net_->trainStep(*workspace_, batch);
         if (!std::isfinite(loss.total))
@@ -544,6 +594,9 @@ void Trainer::runGeneration() {
         row += "," + (leagueGames > 0 ? num(leagueStats.meanLength) : std::string());
         row += "," + std::to_string(leagueStats.cappedGames) + "," + std::to_string(leaguePositions);
     }
+    if (cfg_.reanalyseGames > 0)
+        row += "," + std::to_string(rstats.games) + "," + std::to_string(rstats.positions) + "," +
+               num(rstats.seconds) + "," + num(rstats.policyChange) + "," + num(rstats.valueChange);
     appendLine(logPath(runDir_), row);
 
     if (log_) {
@@ -567,6 +620,9 @@ void Trainer::runGeneration() {
             if (replacedSlot >= 0)
                 *log_ << ", slot " << replacedSlot << " -> " << league_[static_cast<size_t>(replacedSlot)].name();
         }
+        if (cfg_.reanalyseGames > 0)
+            *log_ << ", reanalyse " << rstats.games << " games " << num(rstats.seconds) << "s (policy change "
+                  << num(rstats.policyChange) << ", value change " << num(rstats.valueChange) << ")";
         *log_ << std::endl;
     }
 }

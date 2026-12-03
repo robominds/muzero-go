@@ -25,17 +25,19 @@ static bool sameConfig(const RunConfig& a, const RunConfig& b) {
            a.leagueSize == b.leagueSize && a.leagueFraction == b.leagueFraction &&
            a.leagueReplaceScore == b.leagueReplaceScore && a.leagueMinGames == b.leagueMinGames &&
            a.leagueValue == b.leagueValue && a.leagueNetworkWins == b.leagueNetworkWins && a.leagueResetOnReplace == b.leagueResetOnReplace &&
-           a.leagueRandomSlots == b.leagueRandomSlots && a.leagueRandomValue == b.leagueRandomValue && a.noPassBefore == b.noPassBefore;
+           a.leagueRandomSlots == b.leagueRandomSlots && a.leagueRandomValue == b.leagueRandomValue && a.noPassBefore == b.noPassBefore &&
+           a.reanalyseGames == b.reanalyseGames && a.valueTargetMix == b.valueTargetMix;
 }
 
 static void test_defaults_round_trip() {
     RunConfig d;
     assert(sameConfig(parseConfigString(configToString(d)), d));
+    assert(d.reanalyseGames == 0 && d.valueTargetMix == 0.0f);
     RunConfig c;  // non-default values, including floats that are not short decimals
     c.seed = 18446744073709551615ULL; c.komi = 7.5f; c.lrInit = 0.0123457f; c.weightDecay = 1e-5f;
     c.dirichletScale = 0.3f; c.backend = "naive"; c.rewardHead = true; c.symmetryAugment = true;
     c.maxMoves = 77; c.boardSize = 9; c.leagueNetworkWins = 1; c.leagueResetOnReplace = false;
-    c.leagueRandomSlots = 2; c.leagueRandomValue = true;
+    c.leagueRandomSlots = 2; c.leagueRandomValue = true; c.reanalyseGames = 7; c.valueTargetMix = 0.3f;
     assert(sameConfig(parseConfigString(configToString(c)), c));
     assert(d.resolvedMaxMoves() == 50 && c.resolvedMaxMoves() == 77);
     std::printf("test_defaults_round_trip passed\n");
@@ -123,12 +125,17 @@ static void test_errors() {
     expectThrowsNaming("league_network_wins", "league_network_wins=0", true);
     expectThrowsNaming("league_network_wins", "league_network_wins=3", true);
     expectThrowsNaming("league_network_wins", "league_network_wins=two", false);
+    expectThrowsNaming("reanalyse_games", "reanalyse_games=-1", true);
+    expectThrowsNaming("reanalyse_games", "reanalyse_games=" + std::to_string(RunConfig().replayGames + 1), true);
+    expectThrowsNaming("value_target_mix", "value_target_mix=-0.1", true);
+    expectThrowsNaming("value_target_mix", "value_target_mix=1.5", true);
     // Their boundary values are accepted.
     RunConfig edge;
     for (const char* kv : {"train_steps=0", "workers=0", "train_threads=0", "arena_games=0", "arena_every=0",
                            "temperature_moves=0", "max_moves=0", "lr_decay_steps=1", "selfplay_group=1",
                            "arena_gap=1", "sgf_per_generation=0", "league_size=8", "league_fraction=1",
-                           "league_replace_score=0", "league_min_games=0", "league_network_wins=1"})
+                           "league_replace_score=0", "league_min_games=0", "league_network_wins=1",
+                           "reanalyse_games=0", "value_target_mix=1", "value_target_mix=0"})
         applyOverride(edge, kv);
     validate(edge);
     std::printf("test_errors passed\n");

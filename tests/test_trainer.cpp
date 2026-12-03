@@ -715,6 +715,158 @@ static void test_league_state_versions() {
     std::printf("test_league_state_versions passed\n");
 }
 
+// ---- Reanalyse ----
+
+static const std::string kReanalyseColumns =
+    ",reanalyse_games,reanalyse_positions,seconds_reanalyse,reanalyse_policy_change,reanalyse_value_change";
+
+static RunConfig reanalyseConfig() {
+    RunConfig c = tinyConfig();
+    c.reanalyseGames = 3;
+    c.valueTargetMix = 0.5f;
+    c.generations = 3;
+    return c;
+}
+
+// log.csv without the three timing columns (self-play, train, reanalyse).
+static std::string logWithoutAllTimes(const std::string& dir) {
+    std::string out;
+    const std::vector<std::string> ls = lines(readFile(dir + "/log.csv"));
+    for (size_t r = 0; r < ls.size(); ++r) {
+        std::vector<std::string> f = splitCsv(ls[r]);
+        if (r > 0) { f[1] = f[2] = ""; f[f.size() - 3] = ""; }
+        for (size_t i = 0; i < f.size(); ++i) out += (i ? "," : "") + f[i];
+        out += "\n";
+    }
+    return out;
+}
+
+static void test_reanalyse_generation() {
+    const std::string dir = freshDir("reanalyse");
+    RunConfig c = reanalyseConfig();
+    Trainer t = Trainer::startNew(c, dir);
+    std::ostringstream summary;
+    t.setLog(&summary);
+    t.run();
+    const std::vector<std::string> log = lines(readFile(dir + "/log.csv"));
+    assert(log.size() == 4);
+    assert(log[0] == kHeaderK5 + kReanalyseColumns);
+    const size_t n = splitCsv(log[0]).size();
+    for (int g = 1; g <= 3; ++g) {
+        const std::vector<std::string> row = splitCsv(log[g]);
+        assert(row.size() == n);
+        const int games = std::stoi(row[n - 5]);
+        if (g == 1) {
+            assert(games == 0 && row[n - 4] == "0" && row[n - 2] == "0" && row[n - 1] == "0");
+        } else {
+            assert(games > 0 && games <= 3);
+            assert(std::stol(row[n - 4]) > 0);
+            assert(std::stod(row[n - 3]) >= 0);
+            const double pc = std::stod(row[n - 2]), vc = std::stod(row[n - 1]);
+            assert(std::isfinite(pc) && pc >= 0 && std::isfinite(vc) && vc >= 0);
+        }
+    }
+    assert(contains(summary.str(), ", reanalyse 3 games "));
+    const ReplayBuffer& rb = t.replay();
+    int reanalysed = 0;
+    for (int i = 0; i < rb.games(); ++i) reanalysed += rb.game(i).reanalysed ? 1 : 0;
+    assert(reanalysed > 0);
+    for (int i = rb.games() - 4; i < rb.games(); ++i) assert(!rb.game(i).reanalysed);
+    std::printf("test_reanalyse_generation passed\n");
+}
+
+static void test_reanalyse_more_than_candidates() {
+    const std::string dir = freshDir("reanalyse_more");
+    RunConfig c = tinyConfig();
+    c.replayGames = 6;       // 4 added a generation: from generation 2 on only 2 older games remain
+    c.reanalyseGames = 6;
+    c.generations = 3;
+    Trainer::startNew(c, dir).run();
+    const std::vector<std::string> log = lines(readFile(dir + "/log.csv"));
+    assert(log.size() == 4);
+    const size_t n = splitCsv(log[0]).size();
+    assert(std::stoi(splitCsv(log[1])[n - 5]) == 0);
+    assert(std::stoi(splitCsv(log[2])[n - 5]) == 2);
+    assert(std::stoi(splitCsv(log[3])[n - 5]) == 2);
+    std::printf("test_reanalyse_more_than_candidates passed\n");
+}
+
+static void test_reanalyse_resume_matches_uninterrupted() {
+    const std::string straight = freshDir("reanalyse_straight"), split = freshDir("reanalyse_split");
+    Trainer::startNew(reanalyseConfig(), straight).run();
+    RunConfig one = reanalyseConfig();
+    one.generations = 1;
+    Trainer::startNew(one, split).run();
+    Trainer::resume(split, {"generations=3"}).run();
+    for (int g = 1; g <= 3; ++g) assert(readFile(checkpointPath(straight, g)) == readFile(checkpointPath(split, g)));
+    assert(readFile(straight + "/state.bin") == readFile(split + "/state.bin"));
+    assert(logWithoutAllTimes(straight) == logWithoutAllTimes(split));
+    std::printf("test_reanalyse_resume_matches_uninterrupted passed\n");
+}
+
+static void test_reanalyse_threads_independent() {
+    std::string bytes[2], logs[2], states[2];
+    for (int i = 0; i < 2; ++i) {
+        RunConfig c = reanalyseConfig();
+        c.arenaEvery = 0;
+        c.workers = i == 0 ? 1 : 3;
+        c.trainThreads = i == 0 ? 1 : 3;
+        const std::string dir = freshDir("reanalyse_threads" + std::to_string(i));
+        Trainer::startNew(c, dir).run();
+        bytes[i] = readFile(checkpointPath(dir, 3));
+        states[i] = readFile(dir + "/state.bin");
+        logs[i] = logWithoutAllTimes(dir);
+    }
+    assert(bytes[0] == bytes[1] && states[0] == states[1] && logs[0] == logs[1]);
+    std::printf("test_reanalyse_threads_independent passed\n");
+}
+
+static void test_reanalyse_turned_on_at_resume() {
+    const std::string dir = freshDir("reanalyse_on_resume");
+    RunConfig c = tinyConfig();
+    c.generations = 1;
+    Trainer::startNew(c, dir).run();
+    const std::vector<std::string> before = lines(readFile(dir + "/log.csv"));
+    assert(before.size() == 2 && before[0] == kHeaderK5);
+
+    Trainer::resume(dir, {"generations=2", "reanalyse_games=2"}).run();
+    std::vector<std::string> after = lines(readFile(dir + "/log.csv"));
+    assert(after.size() == 3);
+    assert(after[0] == kHeaderK5 + kReanalyseColumns);
+    assert(after[1] == before[1]);                    // the earlier row is untouched
+    assert(splitCsv(after[2]).size() == splitCsv(after[0]).size());
+    assert(std::stoi(splitCsv(after[2])[splitCsv(after[0]).size() - 5]) == 2);
+
+    Trainer::resume(dir, {"generations=3"}).run();
+    const std::vector<std::string> again = lines(readFile(dir + "/log.csv"));
+    assert(again.size() == 4 && again[0] == after[0] && again[1] == after[1] && again[2] == after[2]);
+    assert(splitCsv(again[3]).size() == splitCsv(again[0]).size());
+    std::printf("test_reanalyse_turned_on_at_resume passed\n");
+}
+
+static void test_reanalyse_defaults_identical() {
+    std::string bytes[2], logs[2], states[2];
+    for (int i = 0; i < 2; ++i) {
+        RunConfig c = tinyConfig();
+        if (i == 1) { c.reanalyseGames = 0; c.valueTargetMix = 0.0f; }
+        const std::string dir = freshDir("reanalyse_defaults" + std::to_string(i));
+        Trainer::startNew(c, dir).run();
+        bytes[i] = readFile(checkpointPath(dir, 2));
+        states[i] = readFile(dir + "/state.bin");
+        logs[i] = logWithoutTimes(dir);
+        assert(lines(readFile(dir + "/log.csv"))[0] == kHeaderK5);
+    }
+    assert(bytes[0] == bytes[1] && states[0] == states[1] && logs[0] == logs[1]);
+    // value_target_mix alone changes nothing in the log's shape.
+    const std::string dir = freshDir("reanalyse_mix_only");
+    RunConfig c = tinyConfig();
+    c.valueTargetMix = 0.5f;
+    c.generations = 1;
+    Trainer::startNew(c, dir).run();
+    assert(lines(readFile(dir + "/log.csv"))[0] == kHeaderK5);
+    std::printf("test_reanalyse_defaults_identical passed\n");
+}
+
 int main() {
     fs::remove_all(kRoot);
     test_net_config_from();
@@ -737,6 +889,12 @@ int main() {
     test_league_size_fixed_on_resume();
     test_league_missing_checkpoint();
     test_league_state_versions();
+    test_reanalyse_generation();
+    test_reanalyse_more_than_candidates();
+    test_reanalyse_resume_matches_uninterrupted();
+    test_reanalyse_threads_independent();
+    test_reanalyse_turned_on_at_resume();
+    test_reanalyse_defaults_identical();
     fs::remove_all(kRoot);
     return 0;
 }

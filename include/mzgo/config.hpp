@@ -36,6 +36,9 @@ struct RunConfig {
     bool leagueResetOnReplace = true;   // a replacement clears every slot's strike; false: other slots keep theirs; may change on resume
     int leagueRandomSlots = 0;   // slots 0..N-1 always hold the random bot, never replaced (0..league_size); may change on resume
     bool leagueRandomValue = false;   // true: league games against a random member keep their value targets even with league_value=false; may change on resume
+    // Reanalyse (selfplay.hpp reanalyseGames): each generation, re-search this many stored games with the network that just played; 0 = off (0..replay_games); may change on resume
+    int reanalyseGames = 0;
+    float valueTargetMix = 0.0f;   // 0..1: value target (1 - mix) * z + mix * v for positions whose search value v is usable; may change on resume
     int noPassBefore = 0;      // self-play/league: a searching player may not pass before this move (0 = off); may change on resume
     // training
     int replayGames = 2000, trainSteps = 200, batchSize = 128, unrollSteps = 5;
