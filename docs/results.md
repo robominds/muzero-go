@@ -2216,6 +2216,100 @@ should shrink as the network gets stronger. Fresher value targets
 (Reanalyse) do not remove it directly, since the outcomes themselves
 carry the bias.
 
+## 9×9: `9x9-rea-s1`, Reanalyse (generations 651–750)
+
+Reanalyse (Schrittwieser et al. 2020, Appendix H) re-runs the search on
+stored games with the current network and trains on the fresh targets.
+Here it is a pass each generation, after the new games are added and
+before training: `reanalyse_games` older games in the replay window are
+replayed move by move and searched again at every position (200
+simulations, no root noise), and the visit counts and root values
+replace the stored ones. `value_target_mix` λ blends the value target as
+(1 − λ)·z + λ·v, z the result and v the stored search value, wherever v
+came from the learner's own search. The design is in
+`docs/superpowers/specs/2026-12-03-reanalyse-design.md`.
+
+The test run starts from `9x9-lgr400-s1`'s generation 650 state with
+that run's settings for 651–750, which are the control, plus 200 games
+re-searched a generation and λ = 0.5:
+
+```
+./build/mzgo_train --resume runs/9x9-rea-s1 --set generations=750 \
+    --set lr_init=6324.55532 --set lr_decay_rate=0.1 --set lr_decay_steps=40000 \
+    --set reanalyse_games=200 --set value_target_mix=0.5 \
+    --set workers=6 --set train_threads=6
+```
+
+The pass took about 270 seconds a generation (about 19,000 positions),
+so a generation took about 17 minutes instead of 12.5. The policy moved
+by 0.18 (mean total variation distance between the stored and fresh
+visit distributions) at first, falling to 0.14 by the end; part of that
+is the root noise the stored searches had. The search values moved by
+0.08 at first and 0.05 later. Generation 651's self-play games were
+identical to the control's, as they should be (same network, same
+seeds). The training loss was lower (2.5–2.7 against the control's
+3.2–3.3), mostly because blended value targets are easier to fit than
+±1 results.
+
+| Generations | vs random | vs `rollout:200` | Self-play length | Replacements | Control vs random | Control vs `rollout:200` |
+|---|---|---|---|---|---|---|
+| 651–660 | 0.90 | 0.86 | 96 | 1 | 0.96 | 0.86 |
+| 671–680 | 0.97 | 0.93 | 92 | 3 | 0.93 | 0.90 |
+| 691–700 | 0.95 | 0.90 | 94 | 3 | 0.97 | 0.92 |
+| 711–720 | 0.94 | 0.90 | 92 | 1 | 0.98 | 0.93 |
+| 731–740 | 0.99 | 0.89 | 93 | 2 | 0.99 | 0.97 |
+| 741–750 | 0.94 | 0.93 | 94 | 3 | 0.98 | 0.97 |
+
+200-game matches (seed 7), the pass check, and the `alphazero-go`
+ladder (100 games each, seeds 121–130; 300 against generation 150):
+
+| Generation | Random bot | `rollout:1000` | Own passes a game | First pass, move |
+|---|---|---|---|---|
+| 700 | 0.89 | 0.80 | 11.2 | 56 |
+| 750 | 0.965 | 0.925 | 11.4 | 60 |
+| Control 750 | 0.99 | 0.905 | 8.0 | 66 |
+
+| `alphazero-go` | Generation 750 | Control 750 | Generation 650 |
+|---|---|---|---|
+| gen 50 | 0.62 (34 B, 28 W) | 0.71 (37 B, 34 W) | 0.55 (22 B, 33 W) |
+| gen 75 | 0.47 (22 B, 25 W) | 0.49 (29 B, 20 W) | 0.52 (23 B, 29 W) |
+| gen 100 | 0.30 (5 B, 25 W) | 0.25 (5 B, 20 W) | 0.20 (3 B, 17 W) |
+| gen 125 | 0.40 (5 B, 35 W) | 0.13 (6 B, 7 W) | 0.35 (2 B, 33 W) |
+| gen 150 | 0.20 (5 B, 55 W of 150 each) | 0.077 (5 B, 18 W of 150 each) | 0.17 (3 B, 48 W of 150 each) |
+| gen 200 | 0.11 (1 B, 10 W) | 0.14 (6 B, 8 W) | 0.21 (1 B, 20 W) |
+| gens 100–200 | 141/600 (0.235) | 75/600 (0.125) | 127/600 (0.21) |
+
+Generation 700 scored 0.24 against `alphazero-go` generation 100 and
+0.10 against 150.
+
+Against `alphazero-go` generations 100–200 Reanalyse nearly doubled the
+control's score, 0.235 against 0.125 over 600 games each (about five
+standard errors), and edged past generation 650. All of the gain is in
+its games as White: 125 wins of 300 against the control's 53 and
+generation 650's 118. As Black it won 16 of 300 (control 22, generation
+650 9). So it recovered the White strength the second learning rate
+cycle lost. Against the bots it is about level with the control, and
+early passing is somewhat worse (first pass at move 60 against 66, 11.4
+passes a game against 8.0).
+
+The value check on Black shows the bias of "Why it loses as Black"
+grew. Pooled over the Black games against generations 100–200:
+
+| | Empty board | Moves 0–10, this network | Moves 0–10, `alphazero-go` | Moves 40–60, this network | Moves 40–60, `alphazero-go` |
+|---|---|---|---|---|---|
+| Generation 750 | +0.14 | +0.40 | −0.38 | −0.13 | −0.81 |
+| Control 750 | +0.03 | +0.25 | −0.38 | −0.44 | −0.81 |
+| Generation 650 | +0.02 | +0.29 | −0.38 | −0.47 | −0.89 |
+
+(values for Black). Its self-play Black wins were 42 of 100 recorded
+games in 651–700 and 61 of 100 in 701–750 (control 48 and 48). This fits
+the blend: half of each value target is now the network's own search
+value, which carries the same overrating of Black as its self-play
+results, so the blend reinforced the bias rather than correcting it.
+The run cannot say which half of Reanalyse made the White gain, the
+fresh policy targets or the blended values. `9x9-reap-s1` repeats it with
+λ = 0 (policy only) to separate them.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
@@ -2249,6 +2343,10 @@ carry the bias.
 - `league_random_slots` (default 0) and `league_random_value` (default
   false) were added for `9x9-lgr-s1`. With their defaults the league
   behaves as before.
+- `reanalyse_games` and `value_target_mix` (both default 0) were added for
+  `9x9-rea-s1`. With their defaults every output is byte-identical to the
+  build before, except that `state.bin`'s replay window is now format 3,
+  which older builds cannot read.
 
 ---
 
