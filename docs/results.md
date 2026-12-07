@@ -2310,6 +2310,63 @@ The run cannot say which half of Reanalyse made the White gain, the
 fresh policy targets or the blended values. `9x9-reap-s1` repeats it with
 λ = 0 (policy only) to separate them.
 
+### Policy only: `9x9-reap-s1`
+
+The same run from generation 650 with `value_target_mix=0`: 200 games
+re-searched a generation, their fresh visit counts as policy targets,
+the value targets left as the results. The pass took about 310 seconds
+a generation. The policy moved by 0.20 at first, falling to 0.15; the
+search values moved by 0.13 at first and 0.07 by the end, more than in
+the blended run, whose value head trains partly on those values. The
+training loss was 2.9–3.2 (control 3.2–3.3).
+
+| Generations | vs random | vs `rollout:200` | Self-play length | Replacements |
+|---|---|---|---|---|
+| 651–660 | 0.94 | 0.86 | 97 | 1 |
+| 671–680 | 0.95 | 0.91 | 94 | 1 |
+| 691–700 | 0.97 | 0.95 | 96 | 2 |
+| 711–720 | 0.99 | 0.93 | 98 | 2 |
+| 731–740 | 0.98 | 0.97 | 94 | 3 |
+| 741–750 | 0.97 | 0.96 | 97 | 2 |
+
+| Generation | Random bot | `rollout:1000` | Own passes a game | First pass, move |
+|---|---|---|---|---|
+| 700 | 0.97 | 0.88 | 7.7 | 67 |
+| 750 | 0.985 | 0.915 | 7.7 | 67 |
+
+Against `alphazero-go` (seeds 131–140), beside the other two runs:
+
+| `alphazero-go` | Policy only | Blend 0.5 | Control |
+|---|---|---|---|
+| gen 50 | 0.58 (26 B, 32 W) | 0.62 (34 B, 28 W) | 0.71 (37 B, 34 W) |
+| gen 75 | 0.54 (26 B, 28 W) | 0.47 (22 B, 25 W) | 0.49 (29 B, 20 W) |
+| gen 100 | 0.27 (17 B, 10 W) | 0.30 (5 B, 25 W) | 0.25 (5 B, 20 W) |
+| gen 125 | 0.15 (5 B, 10 W) | 0.40 (5 B, 35 W) | 0.13 (6 B, 7 W) |
+| gen 150 | 0.08 (11 B, 13 W of 150 each) | 0.20 (5 B, 55 W of 150 each) | 0.077 (5 B, 18 W of 150 each) |
+| gen 200 | 0.04 (2 B, 2 W) | 0.11 (1 B, 10 W) | 0.14 (6 B, 8 W) |
+| gens 100–200 | 70/600 (0.117) | 141/600 (0.235) | 75/600 (0.125) |
+| as Black / as White | 35 / 35 of 300 | 16 / 125 of 300 | 22 / 53 of 300 |
+
+Generation 700 scored 0.35 against generation 100 and 0.09 against 150.
+
+Fresh policy targets alone changed nothing measurable against the
+stronger networks: 0.117 against the control's 0.125. The balance moved
+from White to Black (35 and 35 wins against 22 and 53), with the total
+the same. Against the bots it matches the control, and early passing
+stayed at the control's level, so the extra passes of the blended run
+came from the blend. Its value of the empty board is −0.07 for Black,
+the first of these networks to favor White there, though over moves
+0–10 of its Black games against generations 100–200 it still rates
+Black at +0.30 (`alphazero-go` −0.46). Its self-play Black wins were 49
+and 51 of 100.
+
+So the blended run's gain against generations 100–200 came from the
+value blend, not from fresher policies, and it came with a worse
+overrating of Black. Each setting was run once, and the control's own
+swing between generations 650 and 750 against `alphazero-go` generation
+125 (0.35 to 0.13) shows how much a single network can vary, so the
+size of the gain is not yet pinned down.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
