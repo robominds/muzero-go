@@ -26,6 +26,17 @@ example a ko retake that is legal under one program's ko rule but not
 under the other's) ends the game as a loss for the side that played it,
 and is recorded as a forfeit.
 
+--opening-plies N (default 0) starts every game from N random stones
+instead of the empty board, so that two deterministic engines do not
+replay the same few openings: games 2k-1 and 2k share one opening, with
+colors swapped, so each pair gives both engines the same position from
+each side. The stones are placed alternately Black and White on distinct
+empty points (no passes) drawn uniformly with --seed and the pair number;
+an opening in which any group would have no liberties is drawn again, so
+both engines accept every stone and nothing is captured. The opening is
+sent to both engines with play, is part of the SGF, and is recorded in
+results.csv's opening column; the engines' genmoves start after it.
+
 Each command must be answered within --timeout seconds (default 600; 0
 waits forever). An engine that takes longer is taken to be hung: the match
 stops with an error naming the engine and the command, both engines are
@@ -51,6 +62,7 @@ import csv
 import math
 import os
 import queue
+import random
 import re
 import shlex
 import subprocess
@@ -204,14 +216,62 @@ def fmt_elo(x):
     return ("+inf" if x > 0 else "-inf") if math.isinf(x) else "%+.0f" % x
 
 
-def play_game(black, white, n, komi, max_moves):
-    """Plays one game: (moves, how it ended, the winner 'B'/'W' if decided by
-    resignation or forfeit else None, {label: final_score text or None})."""
+def spell(vertex, n):
+    return "pass" if vertex is None else COLUMNS[vertex[0]] + str(n - vertex[1])
+
+
+def random_opening(n, plies, rng):
+    """plies distinct points (column, row from the top), Black first, such
+    that after every stone each group still has a liberty: no suicide and
+    no capture, so any engine accepts them."""
+    points = [(x, y) for y in range(n) for x in range(n)]
+    while True:
+        moves = rng.sample(points, plies)
+        board = {}
+        ok = True
+        for k, v in enumerate(moves):
+            board[v] = k % 2
+            if not all_groups_breathe(board, n):
+                ok = False
+                break
+        if ok:
+            return moves
+
+
+def all_groups_breathe(board, n):
+    seen = set()
+    for start in board:
+        if start in seen:
+            continue
+        color, stack, group, free = board[start], [start], {start}, False
+        while stack:
+            x, y = stack.pop()
+            for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if not (0 <= q[0] < n and 0 <= q[1] < n):
+                    continue
+                if q not in board:
+                    free = True
+                elif board[q] == color and q not in group:
+                    group.add(q)
+                    stack.append(q)
+        if not free:
+            return False
+        seen |= group
+    return True
+
+
+def play_game(black, white, n, komi, max_moves, opening=()):
+    """Plays one game from the given opening stones: (moves, how it ended,
+    the winner 'B'/'W' if decided by resignation or forfeit else None,
+    {label: final_score text or None})."""
     for e in (black, white):
         e.must("boardsize %d" % n)
         e.must("clear_board")
         e.must("komi %g" % komi)
-    moves, passes = [], 0
+    for k, vertex in enumerate(opening):
+        for e in (black, white):
+            e.must("play %s %s" % ("B" if k % 2 == 0 else "W", spell(vertex, n)))
+    moves, passes = list(opening), 0
     players = {"B": black, "W": white}
     while True:
         color = "B" if len(moves) % 2 == 0 else "W"
@@ -224,7 +284,7 @@ def play_game(black, white, n, komi, max_moves):
             vertex = parse_vertex(answer, n)
         except ValueError as e:
             return moves, "forfeit: %s (%s) answered %s" % (color, mover.label, e), other, {}
-        spelled = "pass" if vertex is None else COLUMNS[vertex[0]] + str(n - vertex[1])
+        spelled = spell(vertex, n)
         ok, text = players[other].send("play %s %s" % (color, spelled))
         if not ok:
             return (moves, "forfeit: %s (%s) played %s, refused by %s: %s"
@@ -252,6 +312,9 @@ def main():
     ap.add_argument("--out", required=True, help="directory for SGFs, results.csv and engine logs")
     ap.add_argument("--timeout", type=float, default=600,
                     help="seconds an engine may take to answer one command (0: no limit)")
+    ap.add_argument("--opening-plies", type=int, default=0,
+                    help="random stones each game starts from; one opening per pair of games (0: empty board)")
+    ap.add_argument("--seed", type=int, default=1, help="seed for --opening-plies")
     args = ap.parse_args()
     if args.games < 2 or args.games % 2:
         ap.error("--games must be even and at least 2 (colors are balanced)")
@@ -260,6 +323,8 @@ def main():
     max_moves = args.max_moves or 2 * args.size * args.size
     if max_moves < 1:
         ap.error("--max-moves must be positive")
+    if not 0 <= args.opening_plies <= args.size * args.size // 4:
+        ap.error("--opening-plies must be in [0, size*size/4]")
     if args.timeout < 0:
         ap.error("--timeout must be >= 0")
     os.makedirs(args.out, exist_ok=True)
@@ -286,10 +351,13 @@ def main():
         with open(os.path.join(args.out, "results.csv"), "w", newline="") as f:
             rows = csv.writer(f)
             rows.writerow(["game", "black", "white", "moves", "end", "result", "score_a", "a_final_score",
-                           "b_final_score"])
+                           "b_final_score"] + (["opening"] if args.opening_plies else []))
             for g in range(1, args.games + 1):
                 black, white = (a, b) if g % 2 == 1 else (b, a)
-                moves, end, winner, scores = play_game(black, white, args.size, args.komi, max_moves)
+                pair = (g + 1) // 2
+                opening = (random_opening(args.size, args.opening_plies, random.Random(args.seed * 1000003 + pair))
+                           if args.opening_plies else [])
+                moves, end, winner, scores = play_game(black, white, args.size, args.komi, max_moves, opening)
                 distinct.add(tuple(moves))
                 comment = ["Game %d: %s." % (g, end)]
                 if winner is not None:
@@ -320,7 +388,8 @@ def main():
                 write_sgf(os.path.join(args.out, "game_%04d.sgf" % g), args.size, args.komi, rules,
                           black.name, white.name, result, " ".join(comment), moves)
                 rows.writerow([g, black.label, white.label, len(moves), end, result, pts,
-                               scores.get("A", ""), scores.get("B", "")])
+                               scores.get("A", ""), scores.get("B", "")]
+                              + ([" ".join(spell(v, args.size) for v in opening)] if args.opening_plies else []))
                 f.flush()
                 print("game %d: A %s, %s after %d moves (%s); A scores %g" % (
                     g, "Black" if black is a else "White", result, len(moves), end, pts), flush=True)

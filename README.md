@@ -246,6 +246,13 @@ python3 tools/gtp_match.py \
 Both engines search deterministically at temperature 0, so repeated games
 between them are identical; the summary counts distinct games
 (`alphazero-go`'s `gtp --random-symmetry` varies its side).
+That variation is small: a 50-game color half can hold fewer than ten
+distinct openings, so the score mostly measures the few lines one
+checkpoint happens to choose. `--opening-plies N` (default 0) starts each
+game from N random stones (distinct points, alternating colors, never
+leaving a group without liberties), drawn with `--seed` and shared by
+each pair of games with the colors swapped; `results.csv` gains an
+`opening` column.
 
 ### The diagnostics: `mzgo_latent_probe`, `mzgo_rules_probe`, `mzgo_board_probe`
 
