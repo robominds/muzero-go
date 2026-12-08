@@ -2445,6 +2445,34 @@ playing the line (44 of its 48 White wins) and generation 750 mostly
 not. From here, settings are compared with random openings over several
 checkpoints.
 
+### The control lineage, measured with random openings
+
+The same protocol over the lineage behind all three runs (`9x9-lg-s1`
+to generation 550, then `9x9-lgr400-s1`): three checkpoints around each
+of generations 550, 600, 650, 700 and 750, 100 games each against
+`alphazero-go` generations 75, 100 and 125 from four random stones, with
+the same openings for the same checkpoint slot and opponent at every
+generation (seeds 400–422):
+
+| Generations | Checkpoints | Mean ± s.e. | vs gen 75 | vs gen 100 | vs gen 125 | As Black / as White, of 450 |
+|---|---|---|---|---|---|---|
+| 545, 550, 555 | 0.050, 0.040, 0.040 | 0.043 ± 0.003 | 0.063 | 0.040 | 0.027 | 12 / 27 |
+| 595, 600, 605 | 0.120, 0.143, 0.127 | 0.130 ± 0.007 | 0.233 | 0.097 | 0.060 | 33 / 84 |
+| 645, 650, 655 | 0.177, 0.190, 0.150 | 0.172 ± 0.012 | 0.293 | 0.137 | 0.087 | 52 / 103 |
+| 695, 700, 705 | 0.240, 0.220, 0.217 | 0.226 ± 0.007 | 0.373 | 0.190 | 0.113 | 78 / 125 |
+| 740, 745, 750 | 0.267, 0.273, 0.287 | 0.276 ± 0.006 | 0.423 | 0.237 | 0.167 | 105 / 143 |
+
+With random openings neighboring checkpoints agree to within about 0.03,
+and the lineage climbs steadily through both learning rate cycles, about
+0.05 every 50 generations after 600, and as Black as well as White. The
+single-checkpoint readings above, generation 650 ahead of 750 against
+the stronger networks and the plateau at about `alphazero-go` generation
+75, were the opening lines, not the network. For scale, `alphazero-go`'s
+run reached its generation 75 after 15,000 self-play games at a learning
+rate of 0.02; this lineage has played about 110,000 self-play games by
+generation 550 (plus league games from 551), mostly at 0.002 or below,
+and is still below generation 75.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
