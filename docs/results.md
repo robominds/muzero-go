@@ -2153,7 +2153,9 @@ opponent for strength against weaker ones: against generation 50, whose
 rating is 477 Elo below generation 150's, it gained about 120 Elo, and
 against generation 150 it lost about 150. The held-out value error was
 0.30 (0.27 at 650), not comparable with earlier runs for the reason
-above.
+above. (Later evidence, "Random openings: the three runs are equal"
+below, shows the drop against generation 150 is mostly which opening
+line each checkpoint plays as White, not a change in strength.)
 
 ### A wider `alphazero-go` ladder
 
@@ -2181,7 +2183,9 @@ White against everything from generation 100 up (1–3 wins of 50 as
 Black, 17–33 as White, 48 of 150 against generation 150); generation 750
 wins a few more as Black (5–6) and far fewer as White (5–20). With komi
 7.5 White is the easier side here, and generation 650's White play
-against these networks is what the second learning rate cycle lost.
+against these networks is what the second learning rate cycle lost;
+"Random openings" below traces that to one opening line that generation
+650 plays and 750 does not.
 
 ### Why it loses as Black
 
@@ -2282,18 +2286,19 @@ ladder (100 games each, seeds 121–130; 300 against generation 150):
 Generation 700 scored 0.24 against `alphazero-go` generation 100 and
 0.10 against 150.
 
-Against `alphazero-go` generations 100–200 Reanalyse nearly doubled the
-control's score, 0.235 against 0.125 over 600 games each (about five
-standard errors), and edged past generation 650. All of the gain is in
-its games as White: 125 wins of 300 against the control's 53 and
-generation 650's 118. As Black it won 16 of 300 (control 22, generation
-650 9). So it recovered the White strength the second learning rate
-cycle lost. Against the bots it is about level with the control, and
-early passing is somewhat worse (first pass at move 60 against 66, 11.4
-passes a game against 8.0).
+Against `alphazero-go` generations 100–200 generation 750 scored 0.235
+against the control's 0.125 over 600 games each, and edged past
+generation 650. All of the difference is in its games as White: 125 wins
+of 300 against the control's 53 and generation 650's 118. As Black it
+won 16 of 300 (control 22, generation 650 9). Against the bots it is
+about level with the control, and early passing is somewhat worse (first
+pass at move 60 against 66, 11.4 passes a game against 8.0). This first
+read the score as a gain from Reanalyse; "Random openings" below shows
+it is the opening line generation 750 happened to play as White, not the
+setting.
 
-The value check on Black shows the bias of "Why it loses as Black"
-grew. Pooled over the Black games against generations 100–200:
+The value check on Black, pooled over the Black games against
+generations 100–200:
 
 | | Empty board | Moves 0–10, this network | Moves 0–10, `alphazero-go` | Moves 40–60, this network | Moves 40–60, `alphazero-go` |
 |---|---|---|---|---|---|
@@ -2302,13 +2307,18 @@ grew. Pooled over the Black games against generations 100–200:
 | Generation 650 | +0.02 | +0.29 | −0.38 | −0.47 | −0.89 |
 
 (values for Black). Its self-play Black wins were 42 of 100 recorded
-games in 651–700 and 61 of 100 in 701–750 (control 48 and 48). This fits
-the blend: half of each value target is now the network's own search
-value, which carries the same overrating of Black as its self-play
-results, so the blend reinforced the bias rather than correcting it.
-The run cannot say which half of Reanalyse made the White gain, the
-fresh policy targets or the blended values. `9x9-reap-s1` repeats it with
-λ = 0 (policy only) to separate them.
+games in 651–700 and 61 of 100 in 701–750 (control 48 and 48). Two of
+these measures are weaker than they look: the empty-board value moves
+by ±0.2 between checkpoints five generations apart in all three runs
+(−0.21 to +0.24), and two recorded self-play games a generation give a
+standard error of about 0.05 on the Black win rate. What holds is the
+moves 40–60 column: in lost Black games that share their first eight
+moves against `alphazero-go` generation 150, this network still valued
+its position at −0.12 to −0.19, against the control's −0.44 to −0.52
+and generation 650's −0.43 to −0.57 (48–74 games a line). The blend is
+slower to see that a game is lost, which fits a target half made of its
+own search value. `9x9-reap-s1` repeats the run with λ = 0 (policy
+only).
 
 ### Policy only: `9x9-reap-s1`
 
@@ -2349,23 +2359,91 @@ Against `alphazero-go` (seeds 131–140), beside the other two runs:
 
 Generation 700 scored 0.35 against generation 100 and 0.09 against 150.
 
-Fresh policy targets alone changed nothing measurable against the
-stronger networks: 0.117 against the control's 0.125. The balance moved
-from White to Black (35 and 35 wins against 22 and 53), with the total
-the same. Against the bots it matches the control, and early passing
-stayed at the control's level, so the extra passes of the blended run
-came from the blend. Its value of the empty board is −0.07 for Black,
-the first of these networks to favor White there, though over moves
-0–10 of its Black games against generations 100–200 it still rates
-Black at +0.30 (`alphazero-go` −0.46). Its self-play Black wins were 49
-and 51 of 100.
+Against the stronger networks it scored as the control did, 0.117
+against 0.125, with more wins as Black (35 against 22; from about
+generation 710 it answers E5 C7 with F4 as Black's second move) and
+fewer as White. Against the bots it matches the control, and early
+passing stayed at the control's level, so the extra passes of the
+blended run came from the blend. Its value of the empty board is −0.07
+for Black, within the checkpoint-to-checkpoint spread above; over moves
+0–10 of its Black games against generations 100–200 it rates Black at
++0.30 (`alphazero-go` −0.46). Its self-play Black wins were 49 and 51 of
+100. Both Reanalyse runs lowered the policy loss by the same amount
+(first unroll step, generations 701–750: 1.15 and 1.18 against the
+control's 1.32), so the fresh policy
+targets do what they were built to do.
 
-So the blended run's gain against generations 100–200 came from the
-value blend, not from fresher policies, and it came with a worse
-overrating of Black. Each setting was run once, and the control's own
-swing between generations 650 and 750 against `alphazero-go` generation
-125 (0.35 to 0.13) shows how much a single network can vary, so the
-size of the gain is not yet pinned down.
+At first this looked like the blend made the gain and the fresh
+policies nothing. The next section shows neither changed the score.
+
+### Random openings: the three runs are equal
+
+Both engines play almost deterministically: `mzgo_gtp` always picks its
+most visited move, and `alphazero-go` varies only by a random board
+symmetry. A 50-game color half therefore holds only 1–7 distinct
+openings up to symmetry by move 10, and one line carries nearly all the
+White wins against generations 125 and 150: B D6, W E5, B D5, W D4, B
+E4, W F4, B E3, W F3, a fight at the center. Against generation 150 (300
+games):
+
+| White games | In the line | Elsewhere |
+|---|---|---|
+| Blend, generation 750 | 46 wins of 68 | 9 of 82 |
+| Generation 650 | 44 of 95 | 4 of 55 |
+| Control, generation 750 | 3 of 25 | 15 of 125 |
+| Policy only, generation 750 | never enters it | 13 of 150 |
+
+`alphazero-go` itself still rates that line +0.2 for White through move
+24, against about −0.4 elsewhere. Whether a checkpoint plays it changes
+from generation to generation in every run: playing the line's White
+moves from all eight orientations, the control is in it at 650, 670,
+700–705 and partly at 725–740 and out of it at 750; the blended run is
+partly in it at 705–715 and fully at 720–733 and at 750; the policy-only run is out of it from 725
+on. Generation 125 lets the line happen about 90% of the time and 150
+about half, which is most of why the ladder is not monotone. The game
+counts' standard errors hold for one checkpoint against one opponent
+(the three 100-game matches against generation 150 agree), not for a
+setting.
+
+A direct test: two checkpoints that play the line and two that do not,
+100 games each against generations 125 and 150 (seeds 141–148):
+
+| Checkpoint | Plays the line | White wins of 100 | In the line |
+|---|---|---|---|
+| Blend 728 | yes | 48 | 79 games, 45 wins |
+| Control 705 | yes | 39 | 67 games, 37 wins |
+| Blend 690 | no | 18 | 0 |
+| Control 715 | no | 10 | 0 |
+
+The line predicts the score whichever run the checkpoint comes from.
+
+`tools/gtp_match.py --opening-plies 4` starts each pair of games from
+the same four random stones, colors swapped, so the openings are the
+same for both engines and differ from pair to pair. Each run's
+checkpoints 730, 735, 740, 745 and 750 played 100 games against
+generations 125 and 150 (1,000 games a run), with the same openings for
+the same checkpoint and opponent in every run (seeds 300–341):
+
+| Run | 730 | 735 | 740 | 745 | 750 | Mean ± s.e. over checkpoints | As Black / as White, of 500 |
+|---|---|---|---|---|---|---|---|
+| Control | 0.140 | 0.120 | 0.095 | 0.140 | 0.155 | 0.130 ± 0.010 | 62 / 68 |
+| Blend 0.5 | 0.130 | 0.115 | 0.125 | 0.115 | 0.140 | 0.125 ± 0.005 | 33 / 92 |
+| Policy only | 0.115 | 0.140 | 0.150 | 0.075 | 0.135 | 0.123 ± 0.013 | 43 / 80 |
+
+Against the same openings the blended run differs from the control by
+−0.005 ± 0.009 and the policy-only run by −0.007 ± 0.021. Neither
+Reanalyse setting changed the strength against `alphazero-go`
+generations 125 and 150. The colors still differ: with the blend the
+network wins fewer games as Black (33 against 62) and more as White (92
+against 68), consistent with its slower reading of lost Black games, but
+the total is the same.
+
+The same caution applies to earlier comparisons in this file that rest
+on one checkpoint against `alphazero-go`: the drop from generation 650
+to 750 against generation 150 ("Generations 651–750") is generation 650
+playing the line (44 of its 48 White wins) and generation 750 mostly
+not. From here, settings are compared with random openings over several
+checkpoints.
 
 ## What changed because of these results
 
