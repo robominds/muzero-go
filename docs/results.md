@@ -2449,7 +2449,7 @@ checkpoints.
 
 The same protocol over the lineage behind all three runs (`9x9-lg-s1`
 to generation 550, then `9x9-lgr400-s1`): three checkpoints around each
-of generations 550, 600, 650, 700 and 750, 100 games each against
+of generations 550, 600, 650, 700, 750, 800 and 850, 100 games each against
 `alphazero-go` generations 75, 100 and 125 from four random stones, with
 the same openings for the same checkpoint slot and opponent at every
 generation (seeds 400–422):
@@ -2461,6 +2461,8 @@ generation (seeds 400–422):
 | 645, 650, 655 | 0.177, 0.190, 0.150 | 0.172 ± 0.012 | 0.293 | 0.137 | 0.087 | 52 / 103 |
 | 695, 700, 705 | 0.240, 0.220, 0.217 | 0.226 ± 0.007 | 0.373 | 0.190 | 0.113 | 78 / 125 |
 | 740, 745, 750 | 0.267, 0.273, 0.287 | 0.276 ± 0.006 | 0.423 | 0.237 | 0.167 | 105 / 143 |
+| 795, 800, 805 | 0.293, 0.237, 0.253 | 0.261 ± 0.017 | 0.417 | 0.227 | 0.140 | 82 / 153 |
+| 840, 845, 850 | 0.350, 0.297, 0.297 | 0.314 ± 0.018 | 0.493 | 0.310 | 0.140 | 110 / 173 |
 
 With random openings neighboring checkpoints agree to within about 0.03,
 and the lineage climbs steadily through both learning rate cycles, about
@@ -2472,6 +2474,18 @@ run reached its generation 75 after 15,000 self-play games at a learning
 rate of 0.02; this lineage has played about 110,000 self-play games by
 generation 550 (plus league games from 551), mostly at 0.002 or below,
 and is still below generation 75.
+
+The rows for 800 and 850 come from a third learning rate cycle,
+generations 751–850 (0.002 falling to 0.0002, everything else
+unchanged; checkpoints from `9x9-lgr400-s1`, same seeds). The climb
+slowed: about 0.04 over these 100 generations against about 0.05 every
+50 before. The dip at 800 is mostly as Black and within the spread of
+its checkpoints. Generation 850 is level with `alphazero-go` generation
+75 but has not gained on generation 125 since 750. Another identical
+cycle looks like poor value for 22 hours; the next test changes the
+learning rate level instead (both programs train with SGD, momentum 0.9,
+400 steps of 256 positions per generation, but `alphazero-go` held 0.02
+until its generation 90).
 
 ## What changed because of these results
 
