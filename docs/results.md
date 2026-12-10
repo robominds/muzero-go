@@ -2487,6 +2487,45 @@ learning rate level instead (both programs train with SGD, momentum 0.9,
 400 steps of 256 positions per generation, but `alphazero-go` held 0.02
 until its generation 90).
 
+### A higher learning rate: `9x9-lrh-s1`
+
+`9x9-lrh-s1` branches from `9x9-lgr400-s1` at generation 750 and changes
+only the learning rate for generations 751–850: 0.02 at 751 (ten times
+the control's 0.002) instead of the control's third cycle. The first
+schedule fell to 0.002 at 851, which would have left generation 850
+un-annealed against a control at 0.0002, so after generation 760 the run
+was resumed with a steeper decay that continues from the same value
+(0.0159 at 761) and reaches the control's 0.000205 at 850. The rate was
+above 0.01 until about 770 and above 0.006 until about 780; this is a
+short high-rate excursion on a trained network, not training at 0.02
+from scratch as `alphazero-go` does.
+
+The jump from 0.0002 to 0.02 set the network back. Generation 751 scored
+0.25 against the rollout bot and 0.30 against random in the arena, and
+in league games generations 752–760 scored about 0.22 against the frozen
+generation 740 (generation 750 scored 0.58). Bot scores recovered within
+a generation, the league scores by about 790, and from 796 the run was
+replacing league slots with its own checkpoints. Training loss at 850
+was 3.06, against 3.15 for the control.
+
+The same random-opening matches and seeds as the control:
+
+| Run | Generations | Checkpoints | Mean ± s.e. | vs gen 75 | vs gen 100 | vs gen 125 | As Black / as White, of 450 |
+|---|---|---|---|---|---|---|---|
+| control | 795, 800, 805 | 0.293, 0.237, 0.253 | 0.261 ± 0.017 | 0.417 | 0.227 | 0.140 | 82 / 153 |
+| `lrh-s1` | 795, 800, 805 | 0.343, 0.350, 0.317 | 0.337 ± 0.010 | 0.500 | 0.303 | 0.207 | 112 / 191 |
+| control | 840, 845, 850 | 0.350, 0.297, 0.297 | 0.314 ± 0.018 | 0.493 | 0.310 | 0.140 | 110 / 173 |
+| `lrh-s1` | 840, 845, 850 | 0.353, 0.433, 0.397 | 0.394 ± 0.023 | 0.553 | 0.320 | 0.310 | 119 / 236 |
+
+At 850 the higher rate is 0.08 ahead (about 2.7 standard errors over
+the checkpoint spread), twice what the control gained over its whole
+third cycle, and it is ahead at 800 too, where its rate was still about
+ten times the control's. Most of the gain at 850 is as White and against
+`alphazero-go` generation 125 (0.31 against 0.14). This is one seed; the
+control lineage itself spent most of generations 150–850 at 0.002 or
+below, so the learning rate level is a plausible part of the gap in
+sample efficiency to `alphazero-go`.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
