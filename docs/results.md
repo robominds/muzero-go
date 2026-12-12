@@ -2526,6 +2526,44 @@ control lineage itself spent most of generations 150–850 at 0.002 or
 below, so the learning rate level is a plausible part of the gap in
 sample efficiency to `alphazero-go`.
 
+### A second excursion: generations 851–950
+
+The same schedule shape again, 100 generations later: 0.02 at 851,
+0.0163 at 860, then the steeper decay from 0.0159 at 861 to 0.000205 at
+950. A power cut stopped the run during generation 857; it resumed from
+the state saved after 856, so one generation was replayed.
+
+The jump set the network back as before: in league games generations
+852–861 scored 0.15–0.42 against the frozen generations 842 and 850, and
+the loss rose from 3.06 to 3.33. It recovered sooner this time, replacing
+a league slot at 877 against about 796 the first time, and the loss fell
+below 3.0 from about 895 (2.96–3.06 over 900–950).
+
+| Generations | Checkpoints | Mean ± s.e. | vs gen 75 | vs gen 100 | vs gen 125 | As Black / as White, of 450 |
+|---|---|---|---|---|---|---|
+| 840, 845, 850 | 0.353, 0.433, 0.397 | 0.394 ± 0.023 | 0.553 | 0.320 | 0.310 | 119 / 236 |
+| 895, 900, 905 | 0.470, 0.530, 0.540 | 0.513 ± 0.022 | 0.687 | 0.463 | 0.390 | 190 / 272 |
+| 940, 945, 950 | 0.587, 0.603, 0.653 | 0.614 ± 0.020 | 0.750 | 0.580 | 0.513 | 229 / 324 |
+
+The second excursion gained 0.22, against 0.12 for the first (from the
+control's 0.276 at 750) and 0.04 for the control's third cycle at
+0.002. Black gained as much as White this time (110 more wins as Black,
+88 as White). Generation 950 is past `alphazero-go` generation 125, so
+these three opponents no longer measure it well. Against stronger ones,
+with the same protocol (100 games each, seeds 403–424):
+
+| Checkpoint | vs gen 150 | vs gen 200 |
+|---|---|---|
+| 940 | 0.43 | 0.30 |
+| 945 | 0.45 | 0.36 |
+| 950 | 0.37 | 0.30 |
+| Mean | 0.417 | 0.320 |
+
+Generation 950 sits between `alphazero-go` generations 125 and
+150: level with 125 (0.51), about −60 Elo against 150 and about −130
+against 200. Before the excursions the lineage was below generation
+75.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
