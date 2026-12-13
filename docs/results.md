@@ -2564,6 +2564,32 @@ Generation 950 sits between `alphazero-go` generations 125 and
 against 200. Before the excursions the lineage was below generation
 75.
 
+### A third excursion: generations 951–1050
+
+The same schedule once more (0.02 at 951, 0.0163 at 960, then from 0.0159
+at 961 to 0.000205 at 1050), measured against `alphazero-go` generations
+125, 150 and 200 with the seeds of the generation 950 matches above.
+
+The setback was like the second one: league scores of 0.2–0.42 against
+the frozen generations 940 and 948 over 952–961 and loss up from 3.0 to
+3.23. Recovery took a little longer, with the first league replacement at
+984 (877 in the second excursion). The loss then fell to 2.80–2.85 over
+1025–1050, the lowest of the lineage.
+
+| Generations | Checkpoints | Mean ± s.e. | vs gen 125 | vs gen 150 | vs gen 200 | As Black / as White, of 450 |
+|---|---|---|---|---|---|---|
+| 940, 945, 950 | 0.397, 0.443, 0.410 | 0.417 ± 0.014 | 0.513 | 0.417 | 0.320 | 151 / 224 |
+| 995, 1000, 1005 | 0.443, 0.400, 0.413 | 0.419 ± 0.013 | 0.497 | 0.440 | 0.320 | 165 / 212 |
+| 1040, 1045, 1050 | 0.480, 0.520, 0.533 | 0.511 ± 0.016 | 0.583 | 0.537 | 0.413 | 213 / 247 |
+
+Generation 1050 is past `alphazero-go` generation 150 and about 60 Elo
+below generation 200. The gain is smaller than the second excursion's:
+against generation 150 it is about 85 Elo (0.417 to 0.537) and against
+generation 200 about 70 (0.320 to 0.413), where the second excursion
+moved the score against generation 125 from 0.310 to 0.513, about 150
+Elo. As in the other excursions the mid-point checkpoints (995–1005) are
+no better than the start; the gain arrives while the rate anneals.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
