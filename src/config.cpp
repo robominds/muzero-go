@@ -65,6 +65,7 @@ std::vector<Field> fields(RunConfig& c) {
         {"lr_init", Kind::Float, &c.lrInit},
         {"lr_decay_rate", Kind::Float, &c.lrDecayRate},
         {"lr_decay_steps", Kind::Int, &c.lrDecaySteps},
+        {"lr_decay_start", Kind::Int, &c.lrDecayStart},
         {"momentum", Kind::Float, &c.momentum},
         {"weight_decay", Kind::Float, &c.weightDecay},
         {"symmetry_augment", Kind::Bool, &c.symmetryAugment},
@@ -223,6 +224,7 @@ void validate(const RunConfig& c) {
     if (!(c.noiseFraction >= 0 && c.noiseFraction <= 1)) bad("noise_fraction", "must be in 0..1");
     // Ranges the trainer relies on.
     if (c.lrDecaySteps < 1) bad("lr_decay_steps", "must be >= 1");
+    if (c.lrDecayStart < 0) bad("lr_decay_start", "must be >= 0");
     if (c.trainSteps < 0) bad("train_steps", "must be >= 0");
     if (c.workers < 0) bad("workers", "must be >= 0 (0 = all cores)");
     if (c.trainThreads < 0) bad("train_threads", "must be >= 0 (0 = all cores)");

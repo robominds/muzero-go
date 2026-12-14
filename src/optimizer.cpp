@@ -44,8 +44,9 @@ void SgdMomentum::step(const std::vector<ParamView>& paramList, float lr, Thread
 
 // ---------------------------------------------------------------- learning rate
 
-float exponentialLr(float lrInit, float decayRate, int decaySteps, long step) {
-    const double exponent = static_cast<double>(step) / static_cast<double>(decaySteps);
+float exponentialLr(float lrInit, float decayRate, int decaySteps, long step, long decayStart) {
+    const long counted = step > decayStart ? step - decayStart : 0;
+    const double exponent = static_cast<double>(counted) / static_cast<double>(decaySteps);
     return static_cast<float>(static_cast<double>(lrInit) * std::pow(static_cast<double>(decayRate), exponent));
 }
 

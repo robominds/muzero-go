@@ -33,7 +33,9 @@ private:
 };
 
 // Exponential learning-rate decay per training step:
-//   lr = lrInit * decayRate^(step / decaySteps)
-float exponentialLr(float lrInit, float decayRate, int decaySteps, long step);
+//   lr = lrInit * decayRate^(max(0, step - decayStart) / decaySteps)
+// decayStart lets a schedule restart at lrInit partway through a run; with
+// it 0 this is the pseudocode's decay.
+float exponentialLr(float lrInit, float decayRate, int decaySteps, long step, long decayStart = 0);
 
 } // namespace mzgo

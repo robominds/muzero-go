@@ -64,6 +64,11 @@ static void test_exponential_lr() {
     assert(exponentialLr(0.02f, 0.1f, 1000, 0) == 0.02f);
     assert(near(exponentialLr(0.02f, 0.1f, 1000, 1000), 0.002, 1e-7));
     assert(near(exponentialLr(0.02f, 0.1f, 1000, 500), 0.02 * std::pow(0.1, 0.5), 1e-7));
+    // decayStart: the decay counts steps from decayStart; before it the rate is lrInit.
+    assert(exponentialLr(0.02f, 0.1f, 1000, 400000, 400000) == 0.02f);
+    assert(exponentialLr(0.02f, 0.1f, 1000, 399999, 400000) == 0.02f);
+    assert(near(exponentialLr(0.02f, 0.1f, 1000, 401000, 400000), 0.002, 1e-7));
+    assert(near(exponentialLr(0.02f, 0.1f, 1000, 400500, 400000), 0.02 * std::pow(0.1, 0.5), 1e-7));
 }
 
 int main() {

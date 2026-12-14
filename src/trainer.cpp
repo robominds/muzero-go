@@ -483,7 +483,7 @@ void Trainer::runGeneration() {
     // number of threads nor a resume changes which positions it sees.
     const auto trainStart = Clock::now();
     const std::vector<ParamView> params = net_->params();
-    const float firstLr = exponentialLr(cfg_.lrInit, cfg_.lrDecayRate, cfg_.lrDecaySteps, globalStep_);
+    const float firstLr = exponentialLr(cfg_.lrInit, cfg_.lrDecayRate, cfg_.lrDecaySteps, globalStep_, cfg_.lrDecayStart);
     UnrollLoss sum;
     sum.policy.assign(K + 1, 0.0);
     sum.value.assign(K + 1, 0.0);
@@ -493,7 +493,7 @@ void Trainer::runGeneration() {
         Rng rng(deriveSeed(cfg_.seed, static_cast<uint64_t>(g), 2, static_cast<uint64_t>(s)));
         replay_.sampleBatch(cfg_.batchSize, K, cfg_.history, cfg_.passPlane, cfg_.symmetryAugment, rng, batch,
                             cfg_.valueTargetMix);
-        const float lr = exponentialLr(cfg_.lrInit, cfg_.lrDecayRate, cfg_.lrDecaySteps, globalStep_);
+        const float lr = exponentialLr(cfg_.lrInit, cfg_.lrDecayRate, cfg_.lrDecaySteps, globalStep_, cfg_.lrDecayStart);
         const UnrollLoss loss = net_->trainStep(*workspace_, batch);
         if (!std::isfinite(loss.total))
             throw std::runtime_error("non-finite loss at generation " + std::to_string(g) + " step " +

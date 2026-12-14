@@ -43,6 +43,7 @@ struct RunConfig {
     // training
     int replayGames = 2000, trainSteps = 200, batchSize = 128, unrollSteps = 5;
     float lrInit = 0.02f, lrDecayRate = 0.1f; int lrDecaySteps = 12000;
+    int lrDecayStart = 0;      // training step the decay counts from (lr = lr_init before it); may change on resume
     float momentum = 0.9f, weightDecay = 1e-4f; bool symmetryAugment = false; bool bnCalibrate = false;
     // arena
     int arenaEvery = 1, arenaGames = 20, arenaGap = 5, arenaSimulations = 100, arenaTemperatureMoves = 2, rolloutBotSimulations = 200;

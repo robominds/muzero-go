@@ -17,7 +17,7 @@ static bool sameConfig(const RunConfig& a, const RunConfig& b) {
            a.noiseFraction == b.noiseFraction && a.temperatureMoves == b.temperatureMoves &&
            a.replayGames == b.replayGames && a.trainSteps == b.trainSteps && a.batchSize == b.batchSize &&
            a.unrollSteps == b.unrollSteps && a.lrInit == b.lrInit && a.lrDecayRate == b.lrDecayRate &&
-           a.lrDecaySteps == b.lrDecaySteps && a.momentum == b.momentum && a.weightDecay == b.weightDecay &&
+           a.lrDecaySteps == b.lrDecaySteps && a.lrDecayStart == b.lrDecayStart && a.momentum == b.momentum && a.weightDecay == b.weightDecay &&
            a.symmetryAugment == b.symmetryAugment && a.bnCalibrate == b.bnCalibrate &&
            a.arenaEvery == b.arenaEvery && a.arenaGames == b.arenaGames && a.arenaGap == b.arenaGap &&
            a.arenaSimulations == b.arenaSimulations && a.arenaTemperatureMoves == b.arenaTemperatureMoves &&
@@ -100,6 +100,7 @@ static void test_errors() {
     expectThrowsNaming("unroll_steps", "unroll_steps=0", true);
     // Ranges the trainer relies on.
     expectThrowsNaming("lr_decay_steps", "lr_decay_steps=0", true);
+    expectThrowsNaming("lr_decay_start", "lr_decay_start=-1", true);
     expectThrowsNaming("train_steps", "train_steps=-1", true);
     expectThrowsNaming("workers", "workers=-1", true);
     expectThrowsNaming("train_threads", "train_threads=-1", true);
