@@ -2590,6 +2590,33 @@ moved the score against generation 125 from 0.310 to 0.513, about 150
 Elo. As in the other excursions the mid-point checkpoints (995–1005) are
 no better than the start; the gain arrives while the rate anneals.
 
+### A longer hold at 0.02: `9x9-lrhh-s1`
+
+Does the time at the high rate matter, or the fall back down?
+`9x9-lrhh-s1` branches from `9x9-lrh-s1` at generation 950 and holds the
+rate at 0.02 for generations 951–980, then decays it from 0.02 at 981 to
+0.000205 at 1050. The third excursion spent about 20 generations above
+0.01; this run spends about 37. Everything else, and the evaluation
+seeds, are the same.
+
+During the hold the network did not recover: league scores against the
+frozen generations 940 and 948 stayed at 0.2–0.4 for all 30 generations
+and the loss at 3.19–3.26. Recovery began with the decay, and the first
+league replacement came at 1003, 23 generations after the decay began
+(the third excursion's came at 984, 24 after its peak).
+
+| Run | Generations | Checkpoints | Mean ± s.e. | vs gen 125 | vs gen 150 | vs gen 200 | As Black / as White, of 450 |
+|---|---|---|---|---|---|---|---|
+| `lrh-s1` | 995, 1000, 1005 | 0.443, 0.400, 0.413 | 0.419 ± 0.013 | 0.497 | 0.440 | 0.320 | 165 / 212 |
+| `lrhh-s1` | 995, 1000, 1005 | 0.357, 0.350, 0.417 | 0.374 ± 0.021 | 0.427 | 0.407 | 0.290 | 143 / 194 |
+| `lrh-s1` | 1040, 1045, 1050 | 0.480, 0.520, 0.533 | 0.511 ± 0.016 | 0.583 | 0.537 | 0.413 | 213 / 247 |
+| `lrhh-s1` | 1040, 1045, 1050 | 0.507, 0.517, 0.483 | 0.502 ± 0.010 | 0.577 | 0.497 | 0.433 | 197 / 255 |
+
+At 1050 the two are equal within noise. Thirty more generations at 0.02
+bought nothing; the gain comes with the decay. Together with the
+control's third cycle (peak 0.002, +0.04 on the curve) this says the
+height of the peak matters and its length does not.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
