@@ -2617,6 +2617,38 @@ bought nothing; the gain comes with the decay. Together with the
 control's third cycle (peak 0.002, +0.04 on the curve) this says the
 height of the peak matters and its length does not.
 
+### Two short cycles: `9x9-lrh2-s1`
+
+If the gain arrives during the decay, would two shorter cycles give two
+gains? `9x9-lrh2-s1` branches from `9x9-lrh-s1` at generation 950 and
+runs two 50-generation cycles. Each one starts at 0.02 and decays straight
+to 0.000205 at its last generation, at 1000 and at 1050. It uses the new
+`lr_decay_start` key (380000, then 400000, with `lr_decay_steps = 9849`).
+The third excursion, by contrast, held 0.02 for 10 generations and then
+decayed over 90. Everything else, and the evaluation seeds, are the same.
+
+The first cycle recovered quickly. League scores against the frozen
+generations 940 and 948 rose from 0.2–0.35 at 960 to 0.6 at 975. The first
+replacement came at 974, 24 generations after the peak, as in the earlier
+excursions. Generation 1001 restarted at 0.02.
+
+| Run | Generations | Checkpoints | Mean ± s.e. | vs gen 125 | vs gen 150 | vs gen 200 | As Black / as White, of 450 |
+|---|---|---|---|---|---|---|---|
+| `lrh-s1` | 995, 1000, 1005 | 0.443, 0.400, 0.413 | 0.419 ± 0.013 | 0.497 | 0.440 | 0.320 | 165 / 212 |
+| `lrh2-s1` | 995, 1000, 1005 | 0.440, 0.383, 0.240 | 0.354 ± 0.060 | 0.403 | 0.373 | 0.287 | 124 / 195 |
+| `lrh-s1` | 1040, 1045, 1050 | 0.480, 0.520, 0.533 | 0.511 ± 0.016 | 0.583 | 0.537 | 0.413 | 213 / 247 |
+| `lrh2-s1` | 1040, 1045, 1050 | 0.477, 0.420, 0.467 | 0.454 ± 0.017 | 0.567 | 0.427 | 0.370 | 166 / 243 |
+
+At the midpoint, 1005 lies four generations into the second cycle's high
+rate, which explains its 0.240. At 995 and 1000, the end of the first
+cycle, the network scores 0.41, no better than its starting point at 950
+(0.417). The second cycle ended at 0.454: 0.06 below `lrh-s1` (about 2.4
+standard errors, roughly 40 Elo), and only 0.04 above the start.
+
+Two short cycles are worse than one long one. The decay needs more than
+about 40 generations to pay off, so cutting a cycle in half does not
+double the number of gains: the first half-cycle gained nothing.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
