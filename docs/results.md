@@ -2649,6 +2649,44 @@ Two short cycles are worse than one long one. The decay needs more than
 about 40 generations to pay off, so cutting a cycle in half does not
 double the number of gains: the first half-cycle gained nothing.
 
+### A fourth excursion: generations 1051–1150
+
+`9x9-lrh-s1` continued with the schedule of 951–1050 shifted by 100
+generations (0.02 at 1051, 0.0163 at 1060, then from 0.0159 at 1061 to
+0.000205 at 1150). A machine restart during 1065 cost only that
+generation's unfinished work; the run resumed from the state saved at
+1064. The opponents moved up to `alphazero-go` generations 150, 200 and
+250, and generations 1040–1050 were also measured against 250. Seeds for
+150 and 200 are the ones used before.
+
+The loss rose less than in the third excursion (to about 3.05, against
+3.23), but recovery was slower: the first league replacement came at
+1086, against 984.
+
+| Generations | Checkpoints | Mean ± s.e. | vs gen 150 | vs gen 200 | vs gen 250 | As Black / as White, of 450 |
+|---|---|---|---|---|---|---|
+| 1040, 1045, 1050 | 0.393, 0.413, 0.463 | 0.423 ± 0.021 | 0.537 | 0.413 | 0.320 | 175 / 206 |
+| 1095, 1100, 1105 | 0.450, 0.450, 0.453 | 0.451 ± 0.001 | 0.503 | 0.433 | 0.417 | 182 / 224 |
+| 1140, 1145, 1150 | 0.480, 0.463, 0.473 | 0.472 ± 0.005 | 0.577 | 0.447 | 0.393 | 182 / 243 |
+
+The standard errors come from three checkpoints each, and the last two
+are too small to be believed: 900 games alone give about 0.017. With that
+figure the gain from 1050 to 1150 is 0.049 ± 0.024, about 35 Elo and only
+two standard errors from zero.
+
+Against the two opponents measured both times, the third excursion gained
+about 75 Elo and this one about 25:
+
+| Excursion | vs gen 150 | vs gen 200 |
+|---|---|---|
+| Third, 950 to 1050 | 0.417 to 0.537 (+84 Elo) | 0.320 to 0.413 (+70 Elo) |
+| Fourth, 1050 to 1150 | 0.537 to 0.577 (+28 Elo) | 0.413 to 0.447 (+24 Elo) |
+
+The training loss has stopped falling too. Averaged over the last ten
+generations of each cycle it was 3.03 at 850, 2.99 at 950, 2.83 at 1050
+and 2.83 at 1150. Repeating the excursion is running out: the next gain
+probably needs a change in the data or the network, not the learning rate.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
