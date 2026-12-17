@@ -2687,6 +2687,59 @@ generations of each cycle it was 3.03 at 850, 2.99 at 950, 2.83 at 1050
 and 2.83 at 1150. Repeating the excursion is running out: the next gain
 probably needs a change in the data or the network, not the learning rate.
 
+### Does `9x9-lrh-s1` memorize its games?
+
+The excursions are running out, so the next change has to be in the data
+or in the network. If the network does much better on games it has trained
+on than on new ones, it needs more or fresher games. If not, more games
+will not fix that, because it is not the problem.
+
+A saved `state.bin` holds the last 2500 games, about six generations, and
+generation G trains on its own games only after checkpoint G − 1 has
+played them. So for each saved state the last seven checkpoints were
+scored on the self-play games of the last six generations (about 1200
+games and 119,000 positions at 1150): some checkpoints had never seen a
+given game, others had trained on it for one to six generations. A fit
+with one term per checkpoint and one per set of games separates the
+effect of having trained on a game from stronger checkpoints and harder
+games; errors are from a bootstrap over games. The program was a scratch
+one and is not in the repository. On generation 550 it gives the 0.647
+and 0.643 recorded above.
+
+Change in value error (mean squared error against the result) from having
+trained on the games, for the real position (k = 0) and for the state
+imagined five moves ahead (k = 5):
+
+| Checkpoints | Learning rate | Error on new games, k = 0 | k = 0, after 1 generation | k = 0, after 3 | k = 5, after 1 | k = 5, after 3 |
+|---|---|---|---|---|---|---|
+| 844–850 | about 0.0002 | 0.679 | −0.020 ± 0.003 | −0.037 ± 0.005 | −0.021 ± 0.003 | −0.031 ± 0.008 |
+| 944–950 | about 0.0002 | 0.628 | −0.010 ± 0.002 | −0.019 ± 0.004 | −0.019 ± 0.003 | −0.041 ± 0.008 |
+| 1044–1050 | about 0.0002 | 0.601 | −0.009 ± 0.002 | −0.013 ± 0.005 | −0.014 ± 0.003 | −0.026 ± 0.007 |
+| 1144–1150 | about 0.0002 | 0.593 | −0.007 ± 0.001 | −0.016 ± 0.003 | −0.014 ± 0.002 | −0.023 ± 0.004 |
+| 1058–1064 | 0.017 to 0.014 | 0.671 | −0.044 ± 0.007 | −0.058 ± 0.011 | −0.114 ± 0.010 | −0.149 ± 0.016 |
+
+- **At the end of a cycle there is almost no memorization:** 0.01–0.02 of
+  an error of about 0.6 at generation 1150, where generation 450 lost
+  half its error after one generation of training. The values are also
+  well calibrated on new games (the slope of the result on the value is
+  0.97).
+- **While the rate is high there is some,** mostly in the imagined
+  states. It is gone by the end of the cycle, which is when the strength
+  is measured.
+- **The policy shows none at 1150.** Its distance from the search's
+  policy (KL) falls from checkpoint to checkpoint equally on new games
+  and on old ones, and is still 0.35–0.37 at 1150. At 1058–1064 the test
+  cannot tell: a game's policy targets come from the checkpoint that
+  played it, so that checkpoint fits them best without having trained on
+  them.
+
+Memorization is therefore not what holds generation 1150 back, and a
+larger replay window or fewer training steps is not the next thing to
+try. That leaves the size of the network and the quality of the targets
+(200 simulations), and this check does not say which. One fact argues
+against size: `alphazero-go` `9x9-scratch` also has 6 blocks of 64
+filters, and is stronger.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
