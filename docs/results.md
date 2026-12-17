@@ -2740,6 +2740,70 @@ try. That leaves the size of the network and the quality of the targets
 against size: `alphazero-go` `9x9-scratch` also has 6 blocks of 64
 filters, and is stronger.
 
+### Is the network too small? 64 against 128 filters, offline
+
+Networks were trained from scratch on the same saved games, so that only
+the network differs, not the games it generates. The games are from the
+seven saved states of `9x9-lrh-s1` (850, 950, 1050, 1064, 1150),
+`9x9-lrhh-s1` and `9x9-lrh2-s1` (1050): 15,741 games (1.51 million
+positions) for training and 1,748 held out. All networks have 6 + 6
+blocks; step for step, the two 10,000-step runs saw identical batches.
+The learning rate was 0.02 for the first 40% of the steps, then fell to
+0.0002. The program was a scratch one and is not in the repository.
+
+| Network | Weights | Steps | Passes over the data |
+|---|---|---|---|
+| 64 filters | 0.96 million | 10,000 | 1.7 |
+| 128 filters | 3.74 million | 10,000 | 1.7 |
+| 64 filters | 0.96 million | 30,000 | 5.1 |
+
+A step with 128 filters takes about 2.7 times as long, so the third run
+costs about as much as the second. The rule was fixed before the runs: 128
+filters is "clearly better" if it beats 64 at 10,000 steps by at least
+0.02 in policy KL at k = 0, with k = 5 agreeing, and is no worse than 64
+filters at 30,000 steps.
+
+On the 839 held-out self-play games (lower is better; k = 5 is the state
+imagined five moves ahead):
+
+| Network | Policy KL, k = 0 | Policy KL, k = 5 | Value error, k = 0 | Value error, k = 5 |
+|---|---|---|---|---|
+| 64 filters, 10,000 steps | 0.601 | 0.844 | 0.690 | 0.705 |
+| 128 filters, 10,000 steps | 0.596 | 0.841 | 0.682 | 0.696 |
+| 64 filters, 30,000 steps | 0.506 | 0.568 | 0.644 | 0.645 |
+
+| Difference from 64 filters, 10,000 steps (95% interval) | Policy KL, k = 0 | Policy KL, k = 5 |
+|---|---|---|
+| 128 filters, 10,000 steps | −0.005 (−0.007 to −0.003) | −0.003 (−0.009 to +0.003) |
+| 64 filters, 30,000 steps | −0.095 (−0.097 to −0.093) | −0.276 (−0.284 to −0.268) |
+
+The intervals are from a bootstrap over games, and do not include the
+variation between training runs: there is one run of each kind.
+
+Games at 200 simulations with four random opening moves, 200 per pairing:
+
+| 128 filters, 10,000 steps, against | Score | 95% interval | Elo |
+|---|---|---|---|
+| 64 filters, 10,000 steps | 0.560 | 0.49–0.63 | +42 |
+| 64 filters, 30,000 steps | 0.175 | 0.13–0.23 | −269 |
+
+- **128 filters is not clearly better.** It fails both conditions: its
+  lead at equal steps is a quarter of the required 0.02, and at equal
+  compute it is far behind.
+- **Three times the steps is worth far more than four times the
+  weights,** in every column and in play.
+- **10,000 steps were not enough,** most of all for the imagined states.
+  So this does not show that 64 filters is enough for a fully trained
+  network: 128 filters at 30,000 steps was not run, and could gain more.
+- **It does not single out the search targets** as the limit either.
+
+The runs on this page train 400 steps per generation on 400 new games.
+That raises a question that has not been tested: whether more steps per
+generation would help them too. The memorization check above leaves room
+for it, since it found almost no memorization at the end of a cycle. But
+a network that starts from scratch has more to gain from extra steps than
+one that has already had hundreds of thousands.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
