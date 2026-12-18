@@ -2817,6 +2817,30 @@ strength. These results say nothing about training more per generation,
 and the size comparison above holds only for networks trained offline,
 which are far weaker than the run itself.
 
+### More search at play time: 800 simulations
+
+If more search makes generation 1150 much stronger in play, better search
+targets in self-play might too. Generations 1145 and 1150 played
+`alphazero-go` 150 and 200 at 800 simulations (`alphazero-go` kept 200),
+with the openings and seeds of their 200-simulation matches, so each
+game has a twin with the same opening:
+
+| Generation | `alphazero-go` | 200 simulations | 800 simulations |
+|---|---|---|---|
+| 1145 | 150 | 0.51 | 0.63 |
+| 1145 | 200 | 0.46 | 0.57 |
+| 1150 | 150 | 0.61 | 0.70 |
+| 1150 | 200 | 0.46 | 0.60 |
+| Pooled, 400 games | | 0.51 | 0.625 |
+
+The gain is 0.115 ± 0.033 (paired over the 400 twins), about 80 Elo, the
+same as generation 550 showed earlier (0.23 to 0.38 against `alphazero-go`
+50, before random openings). So search still adds strength, and the
+network is not yet the hard limit. This is an upper bound for what
+800-simulation targets could give in self-play, and it costs four times
+the search: `alphazero-go`'s own test of 400-simulation self-play gained
+nothing.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
