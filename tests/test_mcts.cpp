@@ -405,10 +405,40 @@ static void test_select_move() {
     std::printf("test_select_move passed\n");
 }
 
+static void test_unvisited_parent_value() {
+    // Root priors A = 0.5, B = 0.4, C = 0.1. Sim 1 takes A (all scores 0,
+    // larger prior); its leaf value -1 (child's view) gives QA = +1, Q̄A = 1,
+    // and the root's mean value +1. Sim 2, pbC = 1.2501018:
+    //   loss rule:   A 1 + 0.5*1/2*pbC = 1.3125, B 0 + 0.4*1*pbC = 0.5000  -> A,
+    //                so the search descends to A's child 0 at depth 2
+    //   parent rule: A 1.3125,                  B 1 + 0.5000 = 1.5000     -> B
+    const int A = 6, B = 4, C = 1;
+    for (const bool parent : {false, true}) {
+        MctsConfig cfg;
+        cfg.simulations = 2;
+        cfg.unvisitedParentValue = parent;
+        Search s(cfg, kDims);
+        std::vector<float> logits(kActions, -30.0f);
+        logits[A] = std::log(0.5f);
+        logits[B] = std::log(0.4f);
+        logits[C] = std::log(0.1f);
+        const std::vector<float> rootHidden(kHs, 0.0f), h(kHs, 0.1f), zeros(kActions, 0.0f);
+        Rng rng(1);
+        s.beginRoot(rootHidden.data(), logits.data(), 0.0f, {C, B, A}, false, rng);
+        LeafRequest r = s.selectLeaf();
+        assert(r.action == A);
+        s.expandLeaf(h.data(), zeros.data(), -1.0f, 0.0f);
+        r = s.selectLeaf();
+        assert(parent ? (r.action == B && r.depth == 1) : (r.action == 0 && r.depth == 2));
+    }
+    std::printf("test_unvisited_parent_value passed\n");
+}
+
 int main() {
     test_root_observation_pass_plane();
     test_minmax();
     test_ucb_hand_computed();
+    test_unvisited_parent_value();
     test_backup_signs();
     test_rewards_and_minmax_widening();
     test_root_masking();
