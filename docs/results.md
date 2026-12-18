@@ -2797,12 +2797,25 @@ Games at 200 simulations with four random opening moves, 200 per pairing:
   network: 128 filters at 30,000 steps was not run, and could gain more.
 - **It does not single out the search targets** as the limit either.
 
-The runs on this page train 400 steps per generation on 400 new games.
-That raises a question that has not been tested: whether more steps per
-generation would help them too. The memorization check above leaves room
-for it, since it found almost no memorization at the end of a cycle. But
-a network that starts from scratch has more to gain from extra steps than
-one that has already had hundreds of thousands.
+Is the main run undertrained, then? It trains 400 steps per generation
+on 400 new games. To check, the 30,000-step network played generation
+1150 of `9x9-lrh-s1`, and `alphazero-go` with generation 1150's openings
+and seeds (200 simulations, four random opening moves):
+
+| 64 filters, 30,000 steps, against | Score | Generation 1150's score |
+|---|---|---|
+| `9x9-lrh-s1` generation 1150 (200 games) | 0.080 | |
+| `alphazero-go` 150 (100 games) | 0.12 | 0.61 |
+| `alphazero-go` 200 (100 games) | 0.08 | 0.46 |
+
+It is about 400 Elo weaker, although on the held-out games its policy is
+closer to the search's than generation 1150's (KL 0.506 against 0.615).
+The held-out games mix the targets of networks from generation 850 to
+1150, and an offline network learns their average, while generation 1150
+fits the latest ones. So a lower error on this mix does not mean more
+strength. These results say nothing about training more per generation,
+and the size comparison above holds only for networks trained offline,
+which are far weaker than the run itself.
 
 ## What changed because of these results
 
