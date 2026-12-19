@@ -2841,6 +2841,52 @@ network is not yet the hard limit. This is an upper bound for what
 the search: `alphazero-go`'s own test of 400-simulation self-play gained
 nothing.
 
+### Search settings and transitivity at generation 1150
+
+Two checks that need no training, on generation 1150 of `9x9-lrh-s1`, all
+with 200 simulations and four random opening moves.
+
+**Are the gains transitive?** The league learner keeps a score of about
+0.6 against its recent selves, which could mean it only learns to beat
+them. Generation 1150 scored 0.58 against generation 1100 and 0.56
+against 1050 (200 games each), about what `alphazero-go`'s ladder
+predicts for that many generations, and under the 0.65 that would have
+pointed to chasing recent selves.
+
+**Search settings.** Two settings of the search inside the model, in
+generation 1150 against itself with the settings it has always used
+(exploration weight c1 = 1.25, an unvisited move counted as a loss), 400
+games each:
+
+| c1 | Unvisited move counted as a loss | Unvisited move at the parent's value |
+|---|---|---|
+| 0.6 | 0.46 | 0.59 |
+| 0.9 | 0.54 | 0.58 |
+| 1.25 | (the settings used) | 0.54 |
+
+The parent's value is what helps: its three cells pool to 0.57 over 1,200
+games. A lower c1 helps only with it. `mzgo_gtp` takes both as
+`--pb-c-init` and `--unvisited loss|parent` (branch `search-knobs`).
+
+Against itself a gain is inflated, and 0.59 is the best of five cells. So
+the best cell played `alphazero-go` 150 and 200 as generations 1145 and
+1150, with the openings and seeds of their matches with the settings
+used, which scored 0.51 (rule fixed before: 0.58 or more confirms it):
+
+| Generation | `alphazero-go` | Settings used | c1 0.6, parent's value |
+|---|---|---|---|
+| 1145 | 150 | 0.51 | 0.65 |
+| 1145 | 200 | 0.46 | 0.49 |
+| 1150 | 150 | 0.61 | 0.64 |
+| 1150 | 200 | 0.46 | 0.52 |
+| Pooled, 400 games | | 0.51 | 0.575 |
+
+0.575 is just under the line. The setting likely helps in play by about
+45 Elo, but that is not enough to put it in self-play ahead of more
+simulations, which gained 80 Elo. A better search in play does not
+guarantee better training targets either: the parent's value also
+widens the search below the root, where every action is allowed.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
