@@ -2887,6 +2887,50 @@ simulations, which gained 80 Elo. A better search in play does not
 guarantee better training targets either: the parent's value also
 widens the search below the root, where every action is allowed.
 
+### A fifth excursion, with and without 400 simulations
+
+Two arms from generation 1150 of `9x9-lrh-s1`, each a fifth 0.02
+excursion with the fourth's schedule shifted by 100 generations, differing
+in one thing:
+
+- **Control:** `9x9-lrh-s1` itself, 1151–1250, settings unchanged.
+- **400 simulations:** `9x9-s400-s1`, branched from the saved state at
+  1150, with `simulations = 400` for self-play and league games.
+
+Self-play took about 18 minutes a generation instead of 9; training was
+the same. Each arm's generations 1240, 1245 and 1250 then played
+`alphazero-go` 150, 200 and 250 (100 games each, seeds 400 + 10j + k as
+before), at 200 simulations, both with the search settings used in
+training and with c1 0.6 and unvisited moves at the parent's value
+(the setting screened above):
+
+| Arm | Search in the match | `alphazero-go` 150 | 200 | 250 | Mean (900 games) |
+|---|---|---|---|---|---|
+| Control | as trained | 0.527 | 0.520 | 0.457 | 0.501 |
+| 400 simulations | as trained | 0.690 | 0.613 | 0.603 | 0.636 |
+| Control | c1 0.6, parent's value | 0.620 | 0.540 | 0.503 | 0.554 |
+| 400 simulations | c1 0.6, parent's value | 0.730 | 0.690 | 0.653 | 0.691 |
+
+Generation 1140–1150 scored 0.577, 0.447 and 0.393 against the same three
+(mean 0.472).
+
+- **400 simulations in self-play gained about 95 Elo over the control:**
+  0.134 ± 0.022 paired over the same openings, and the same with the
+  other search setting (0.137 ± 0.021). That is more than the 80 Elo that
+  800 simulations gave at play time, and it is training, not play, since
+  both arms were scored at 200 simulations.
+- **The control's fifth excursion gained about 20 Elo** (0.472 to 0.501),
+  continuing the decline: 75, 35, 20.
+- **The search setting adds about 40 Elo to both arms** at play time, so
+  its gain does not depend on how the network was trained.
+- **The 400-simulation network is now ahead of `alphazero-go` 250**
+  (0.60, or 0.65 with the setting), the end of its first run.
+- One run of each arm; a difference of this size is several times
+  `alphazero-go`'s seed spread of 40–60 Elo, but it is not replicated.
+  `alphazero-go` found no gain from 400 simulations in its own self-play.
+  The difference may be MuZero's: its search runs inside a learned model,
+  so the targets have more noise to average out.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
