@@ -2931,6 +2931,35 @@ Generation 1140–1150 scored 0.577, 0.447 and 0.393 against the same three
   The difference may be MuZero's: its search runs inside a learned model,
   so the targets have more noise to average out.
 
+### A sixth excursion at 400 simulations: generations 1251–1350
+
+`9x9-s400-s1` continued with the same schedule shifted by 100 generations
+(0.02 for 1251–1260, then the decay to about 0.0002 at 1350), still at 400
+simulations. The control arm was not continued. A generation took about
+19.5 minutes on 6 cores; the run took 34 hours with the matches. Generations
+1340, 1345 and 1350 played the same matches on the same seeds as 1240–1250:
+
+| Generations | Search in the match | `alphazero-go` 150 | 200 | 250 | Mean (900 games) |
+|---|---|---|---|---|---|
+| 1240–1250 | as trained | 0.690 | 0.613 | 0.603 | 0.636 |
+| 1340–1350 | as trained | 0.753 | 0.660 | 0.660 | 0.691 |
+| 1240–1250 | c1 0.6, parent's value | 0.730 | 0.690 | 0.653 | 0.691 |
+| 1340–1350 | c1 0.6, parent's value | 0.797 | 0.723 | 0.680 | 0.733 |
+
+- **The sixth excursion gained about 40 Elo:** 0.056 ± 0.028 with the
+  search used in training and 0.042 ± 0.018 with the other setting,
+  paired cell by cell over the same openings (0.049 ± 0.016 over all 18
+  cells, about 38 Elo).
+- **The gain per excursion is still falling.** The control gained 75, 35
+  and 20 Elo in its third to fifth excursions. The 400-simulation arm
+  gained about 115 in its first (95 of it from the extra search) and
+  about 40 in its second: more search raised the curve but did not stop
+  it flattening.
+- **The search setting still adds about 30–40 Elo at play time** (0.691 to
+  0.733).
+- **Generation 1350 is now clearly ahead of `alphazero-go` 250:** 0.66 with
+  the search used in training, 0.68 with the other setting.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
