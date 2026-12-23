@@ -42,7 +42,8 @@ const char* const kUsage =
     "N in self-play and league games (unless pass is its only legal move); it may\n"
     "change on resume.\n"
     "--set reanalyse_games=N (0 = off, 0..replay_games) re-searches N older stored games a generation with the network that just played.\n"
-    "--set value_target_mix=X (0..1, default 0) trains the value on (1 - X) * outcome + X * search value where one is usable.\n";
+    "--set value_target_mix=X (0..1, default 0) trains the value on (1 - X) * outcome + X * search value where one is usable.\n"
+    "--set pb_c_init=C (default 1.25) and --set unvisited_parent_value=true change every search the trainer runs.\n";
 
 int usageError(const std::string& message) {
     std::fprintf(stderr, "error: %s\n\n%s", message.c_str(), kUsage);

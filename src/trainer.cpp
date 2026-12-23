@@ -385,6 +385,8 @@ void Trainer::runGeneration() {
     sp.mcts.addNoise = true;
     sp.mcts.dirichletAlpha = cfg_.dirichletScale / static_cast<float>(n * n);
     sp.mcts.noiseFraction = cfg_.noiseFraction;
+    sp.mcts.pbCInit = cfg_.pbCInit;
+    sp.mcts.unvisitedParentValue = cfg_.unvisitedParentValue;
     sp.boardSize = n;
     sp.maxMoves = maxMoves;
     sp.temperatureMoves = cfg_.temperatureMoves;
@@ -550,6 +552,8 @@ void Trainer::runGeneration() {
         MctsConfig mcts;
         mcts.simulations = cfg_.arenaSimulations;
         mcts.addNoise = false;
+        mcts.pbCInit = cfg_.pbCInit;
+        mcts.unvisitedParentValue = cfg_.unvisitedParentValue;
         const int temperatureMoves = cfg_.arenaTemperatureMoves;
         const int prevGen = std::max(0, g - cfg_.arenaGap);
         const MuZeroNetwork prevNet = loadNetwork(checkpointPath(runDir_, prevGen));

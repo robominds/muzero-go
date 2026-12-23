@@ -46,6 +46,8 @@ std::vector<Field> fields(RunConfig& c) {
         {"dirichlet_scale", Kind::Float, &c.dirichletScale},
         {"noise_fraction", Kind::Float, &c.noiseFraction},
         {"temperature_moves", Kind::Int, &c.temperatureMoves},
+        {"pb_c_init", Kind::Float, &c.pbCInit},
+        {"unvisited_parent_value", Kind::Bool, &c.unvisitedParentValue},
         {"league_size", Kind::Int, &c.leagueSize},
         {"league_fraction", Kind::Float, &c.leagueFraction},
         {"league_replace_score", Kind::Float, &c.leagueReplaceScore},
@@ -222,6 +224,7 @@ void validate(const RunConfig& c) {
     if (c.generations < 1) bad("generations", "must be >= 1");
     if (!(c.lrInit > 0)) bad("lr_init", "must be > 0");
     if (!(c.noiseFraction >= 0 && c.noiseFraction <= 1)) bad("noise_fraction", "must be in 0..1");
+    if (!(c.pbCInit > 0 && c.pbCInit <= 100)) bad("pb_c_init", "must be in (0, 100]");
     // Ranges the trainer relies on.
     if (c.lrDecaySteps < 1) bad("lr_decay_steps", "must be >= 1");
     if (c.lrDecayStart < 0) bad("lr_decay_start", "must be >= 0");
