@@ -2841,6 +2841,125 @@ network is not yet the hard limit. This is an upper bound for what
 the search: `alphazero-go`'s own test of 400-simulation self-play gained
 nothing.
 
+### Search settings and transitivity at generation 1150
+
+Two checks that need no training, on generation 1150 of `9x9-lrh-s1`, all
+with 200 simulations and four random opening moves.
+
+**Are the gains transitive?** The league learner keeps a score of about
+0.6 against its recent selves, which could mean it only learns to beat
+them. Generation 1150 scored 0.58 against generation 1100 and 0.56
+against 1050 (200 games each), about what `alphazero-go`'s ladder
+predicts for that many generations, and under the 0.65 that would have
+pointed to chasing recent selves.
+
+**Search settings.** Two settings of the search inside the model, in
+generation 1150 against itself with the settings it has always used
+(exploration weight c1 = 1.25, an unvisited move counted as a loss), 400
+games each:
+
+| c1 | Unvisited move counted as a loss | Unvisited move at the parent's value |
+|---|---|---|
+| 0.6 | 0.46 | 0.59 |
+| 0.9 | 0.54 | 0.58 |
+| 1.25 | (the settings used) | 0.54 |
+
+The parent's value is what helps: its three cells pool to 0.57 over 1,200
+games. A lower c1 helps only with it. `mzgo_gtp` takes both as
+`--pb-c-init` and `--unvisited loss|parent` (branch `search-knobs`).
+
+Against itself a gain is inflated, and 0.59 is the best of five cells. So
+the best cell played `alphazero-go` 150 and 200 as generations 1145 and
+1150, with the openings and seeds of their matches with the settings
+used, which scored 0.51 (rule fixed before: 0.58 or more confirms it):
+
+| Generation | `alphazero-go` | Settings used | c1 0.6, parent's value |
+|---|---|---|---|
+| 1145 | 150 | 0.51 | 0.65 |
+| 1145 | 200 | 0.46 | 0.49 |
+| 1150 | 150 | 0.61 | 0.64 |
+| 1150 | 200 | 0.46 | 0.52 |
+| Pooled, 400 games | | 0.51 | 0.575 |
+
+0.575 is just under the line. The setting likely helps in play by about
+45 Elo, but that is not enough to put it in self-play ahead of more
+simulations, which gained 80 Elo. A better search in play does not
+guarantee better training targets either: the parent's value also
+widens the search below the root, where every action is allowed.
+
+### A fifth excursion, with and without 400 simulations
+
+Two arms from generation 1150 of `9x9-lrh-s1`, each a fifth 0.02
+excursion with the fourth's schedule shifted by 100 generations, differing
+in one thing:
+
+- **Control:** `9x9-lrh-s1` itself, 1151–1250, settings unchanged.
+- **400 simulations:** `9x9-s400-s1`, branched from the saved state at
+  1150, with `simulations = 400` for self-play and league games.
+
+Self-play took about 18 minutes a generation instead of 9; training was
+the same. Each arm's generations 1240, 1245 and 1250 then played
+`alphazero-go` 150, 200 and 250 (100 games each, seeds 400 + 10j + k as
+before), at 200 simulations, both with the search settings used in
+training and with c1 0.6 and unvisited moves at the parent's value
+(the setting screened above):
+
+| Arm | Search in the match | `alphazero-go` 150 | 200 | 250 | Mean (900 games) |
+|---|---|---|---|---|---|
+| Control | as trained | 0.527 | 0.520 | 0.457 | 0.501 |
+| 400 simulations | as trained | 0.690 | 0.613 | 0.603 | 0.636 |
+| Control | c1 0.6, parent's value | 0.620 | 0.540 | 0.503 | 0.554 |
+| 400 simulations | c1 0.6, parent's value | 0.730 | 0.690 | 0.653 | 0.691 |
+
+Generation 1140–1150 scored 0.577, 0.447 and 0.393 against the same three
+(mean 0.472).
+
+- **400 simulations in self-play gained about 95 Elo over the control:**
+  0.134 ± 0.022 paired over the same openings, and the same with the
+  other search setting (0.137 ± 0.021). That is more than the 80 Elo that
+  800 simulations gave at play time, and it is training, not play, since
+  both arms were scored at 200 simulations.
+- **The control's fifth excursion gained about 20 Elo** (0.472 to 0.501),
+  continuing the decline: 75, 35, 20.
+- **The search setting adds about 40 Elo to both arms** at play time, so
+  its gain does not depend on how the network was trained.
+- **The 400-simulation network is now ahead of `alphazero-go` 250**
+  (0.60, or 0.65 with the setting), the end of its first run.
+- One run of each arm; a difference of this size is several times
+  `alphazero-go`'s seed spread of 40–60 Elo, but it is not replicated.
+  `alphazero-go` found no gain from 400 simulations in its own self-play.
+  The difference may be MuZero's: its search runs inside a learned model,
+  so the targets have more noise to average out.
+
+### A sixth excursion at 400 simulations: generations 1251–1350
+
+`9x9-s400-s1` continued with the same schedule shifted by 100 generations
+(0.02 for 1251–1260, then the decay to about 0.0002 at 1350), still at 400
+simulations. The control arm was not continued. A generation took about
+19.5 minutes on 6 cores; the run took 34 hours with the matches. Generations
+1340, 1345 and 1350 played the same matches on the same seeds as 1240–1250:
+
+| Generations | Search in the match | `alphazero-go` 150 | 200 | 250 | Mean (900 games) |
+|---|---|---|---|---|---|
+| 1240–1250 | as trained | 0.690 | 0.613 | 0.603 | 0.636 |
+| 1340–1350 | as trained | 0.753 | 0.660 | 0.660 | 0.691 |
+| 1240–1250 | c1 0.6, parent's value | 0.730 | 0.690 | 0.653 | 0.691 |
+| 1340–1350 | c1 0.6, parent's value | 0.797 | 0.723 | 0.680 | 0.733 |
+
+- **The sixth excursion gained about 40 Elo:** 0.056 ± 0.028 with the
+  search used in training and 0.042 ± 0.018 with the other setting,
+  paired cell by cell over the same openings (0.049 ± 0.016 over all 18
+  cells, about 38 Elo).
+- **The gain per excursion is still falling.** The control gained 75, 35
+  and 20 Elo in its third to fifth excursions. The 400-simulation arm
+  gained about 115 in its first (95 of it from the extra search) and
+  about 40 in its second: more search raised the curve but did not stop
+  it flattening.
+- **The search setting still adds about 30–40 Elo at play time** (0.691 to
+  0.733).
+- **Generation 1350 is now clearly ahead of `alphazero-go` 250:** 0.66 with
+  the search used in training, 0.68 with the other setting.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
