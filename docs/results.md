@@ -2960,6 +2960,51 @@ simulations. The control arm was not continued. A generation took about
 - **Generation 1350 is now clearly ahead of `alphazero-go` 250:** 0.66 with
   the search used in training, 0.68 with the other setting.
 
+### The search setting in training: a seventh excursion in two arms
+
+Two run keys, `pb_c_init` and `unvisited_parent_value`, now set c1 and the
+unvisited-move value for every search the trainer runs (self-play, league,
+reanalyse, arena). Two arms from generation 1350 of `9x9-s400-s1`, each a
+seventh excursion on the sixth's schedule shifted by 100 generations, both
+at 400 simulations, differing in one thing:
+
+- **Control:** `9x9-s400-s1` itself, 1351–1450, settings unchanged.
+- **Treatment:** `9x9-s400p-s1`, branched from the saved state at 1350,
+  with `pb_c_init = 0.6` and `unvisited_parent_value = true`.
+
+The rule, fixed beforehand: the setting helps in training if the treatment
+beats the control by at least 0.03, paired over the same openings, with
+both searches in the match. Each arm's generations 1440, 1445 and 1450
+played `alphazero-go` 150, 200 and 250 on the same seeds as before:
+
+| Arm | Search in the match | `alphazero-go` 150 | 200 | 250 | Mean (900 games) |
+|---|---|---|---|---|---|
+| Control | default | 0.770 | 0.673 | 0.613 | 0.686 |
+| Treatment | default | 0.850 | 0.760 | 0.763 | 0.791 |
+| Control | c1 0.6, parent's value | 0.783 | 0.720 | 0.663 | 0.722 |
+| Treatment | c1 0.6, parent's value | 0.880 | 0.817 | 0.793 | 0.830 |
+
+- **The setting in training gained about 95 Elo:** treatment − control
+  +0.106 ± 0.020 with the default search and +0.108 ± 0.016 with the
+  setting, well past the rule. Each of the treatment's three checkpoints
+  beats each of the control's.
+- **The control's seventh excursion gained nothing:** −0.008 ± 0.013
+  against 1340–1350 on the same seeds. The treatment gained +0.098 ±
+  0.011. So the gain is not the excursion; without the setting, excursions
+  at 400 simulations have stopped paying.
+- **The gain is in the network, not only in its search:** played with the
+  default search, the treatment is 0.10 ahead; the setting at play time
+  then adds about 0.04 to either arm, as before.
+- **Self-play searched wider and shallower:** mean search depth 4.2 against
+  5.7, and the policy loss rose (1.65 against 1.35 at the end) because the
+  visit counts it learns from are flatter. Scoring an unvisited move at the
+  parent's value, instead of as a loss, makes self-play try more of them,
+  even with the smaller c1. Flatter targets were better targets here.
+- **Generation 1450 of the treatment scores 0.76–0.79 against
+  `alphazero-go` 250**, its last generation.
+- One run of each arm, as with 400 simulations. The treatment's
+  generations took the same time as the control's (about 20–23 minutes).
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
