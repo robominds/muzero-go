@@ -60,6 +60,7 @@ static void test_presets_parse() {
     RunConfig c9 = parseConfigFile(dir + "9x9.cfg");
     validate(c9);
     assert(c9.rewardHead);
+    assert(c9.pbCInit == 0.6f && c9.unvisitedParentValue);
     assert(c9.boardSize == 9 && c9.filters == 64 && c9.dynBlocks == 6 && c9.reprBlocks == 6);
     assert(c9.komi == 7.5f && c9.batchSize == 256 && c9.lrDecaySteps == 60000 && c9.arenaTemperatureMoves == 4);
     std::printf("test_presets_parse passed\n");

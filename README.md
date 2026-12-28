@@ -80,6 +80,7 @@ norm calibration.
 | `games_per_generation` | 200 | 200 |
 | `simulations` | 200 | 200 |
 | `temperature_moves` | 8 | 7 |
+| `pb_c_init`, `unvisited_parent_value` | 1.25, false | 0.6, true |
 | `replay_games` (window) | 2000 | 2500 |
 | `train_steps` per generation | 200 | 400 |
 | `batch_size` | 128 | 256 |
