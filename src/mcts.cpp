@@ -78,11 +78,14 @@ int Search::selectChild(const Node& parent) const {
     const float sqrtN = std::sqrt(np);
     int best = -1;
     float bestScore = 0.0f, bestPrior = 0.0f;
+    // Unvisited: Q̄ = 0 on the normalized scale (as bad as a loss), so only
+    // the prior term can draw the search there; or, with unvisitedParentValue,
+    // the parent's own mean value (its side to move's view, the same view as
+    // its edges' Q), and 0 while the parent has no visits.
+    const float unvisitedQ = cfg_.unvisitedParentValue && parent.visits > 0 ? minmax_.normalize(mean(parent)) : 0.0f;
     for (int i = parent.firstChild; i < parent.firstChild + parent.numChildren; ++i) {
         const Node& c = nodes_[i];
-        // Unvisited: Q̄ = 0 on the normalized scale (as bad as a loss), so
-        // only the prior term can draw the search there.
-        const float q = c.visits > 0 ? minmax_.normalize(edgeQ(c)) : 0.0f;
+        const float q = c.visits > 0 ? minmax_.normalize(edgeQ(c)) : unvisitedQ;
         const float score = q + c.prior * sqrtN / (1.0f + static_cast<float>(c.visits)) * pbC;
         // Ties (every score is 0 on the root's first simulation): larger
         // prior, then lower action (children are in ascending action order).

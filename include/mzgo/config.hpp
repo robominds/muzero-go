@@ -29,6 +29,8 @@ struct RunConfig {
     // search / self-play
     int gamesPerGeneration = 200, simulations = 200, selfplayGroup = 8;
     float dirichletScale = 10, noiseFraction = 0.25f; int temperatureMoves = 8;
+    float pbCInit = 1.25f;              // c1 of the pUCT exploration term (self-play, league, reanalyse, arena); may change on resume
+    bool unvisitedParentValue = false;  // true: an unvisited child is scored at its parent's mean value, not 0; may change on resume
     // league (league.hpp; league_size 0 = off). league_size cannot change on resume.
     int leagueSize = 0; float leagueFraction = 0.5f, leagueReplaceScore = 0.6f; int leagueMinGames = 20;
     bool leagueValue = true;   // false: league games give no value targets; may change on resume

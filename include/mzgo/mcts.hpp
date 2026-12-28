@@ -19,7 +19,7 @@
 // Signs: a node's value is from the view of the player to move there; the
 // parent sees an edge as Q = r + γ·(−v_child). Q is mapped to [0, 1] by
 // MinMaxStats before it is weighed against the prior term; an unvisited
-// child scores Q̄ = 0 there.
+// child scores Q̄ = 0 there (or the parent's value, MctsConfig::unvisitedParentValue).
 //
 // The search is split into beginRoot / selectLeaf / expandLeaf so a caller
 // can run one simulation in each of many games and evaluate all their leaves
@@ -36,6 +36,10 @@ namespace mzgo {
 struct MctsConfig {
     int simulations = 200;
     float pbCInit = 1.25f, pbCBase = 19652.0f, discount = 1.0f;
+    // Q̄ of an unvisited child: false = 0 on the normalized scale, as bad as
+    // a loss (the pseudocode); true = the parent's mean value, normalized
+    // (Leela Zero's "first play urgency" without its reduction).
+    bool unvisitedParentValue = false;
     // Root Dirichlet noise (self-play only), mixed over the legal moves.
     bool addNoise = false; float dirichletAlpha = 0.12f, noiseFraction = 0.25f;
 };

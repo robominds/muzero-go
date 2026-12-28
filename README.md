@@ -173,6 +173,8 @@ next generation must beat all members afresh;
 - `reanalyse_games` (default 0 = off, 0..`replay_games`): each generation, before training, this many games (uniformly, fewer if fewer exist) are picked from those in the window before the generation's own games were added, and every position of them is searched again with the network that played the generation (no root noise, `simulations` simulations; moves, outcomes and masks are kept). Their policy targets and stored search values are overwritten. May change on resume.
 - `lr_decay_start` (default 0): the training step the learning-rate decay counts from, so lr = `lr_init` · `lr_decay_rate`^(max(0, step − `lr_decay_start`) / `lr_decay_steps`). It restarts a schedule partway through a run without an enormous `lr_init`; training step s is reached at the end of generation s / `train_steps`. May change on resume.
 - `value_target_mix` (default 0, 0..1): the value target at a position is `(1 - mix) * z + mix * v`, with z the game outcome and v the stored search value, when v is usable: the game was reanalysed, or the position's policy was trained on (a learner's own move); otherwise z. 0 is exactly the plain outcome target. May change on resume.
+- `pb_c_init` (default 1.25, in (0, 100]): c1 of the pUCT exploration term, for every search the trainer runs (self-play, league, reanalyse, arena). Smaller searches deeper and less wide. May change on resume.
+- `unvisited_parent_value` (default false): true scores an unvisited child at its parent's mean value (normalized like any Q) instead of 0, so the search widens only where the visited moves look worse than the position. Same searches as `pb_c_init`. May change on resume.
 
 `league_fraction` counts games, not positions: league games against the
 random bot run long, so they can be most of a generation's new positions
@@ -218,7 +220,12 @@ alternate; prints A wins / B wins / draws and A's score. Writes no files.
 
 ```
 mzgo_gtp --checkpoint CKPT [--simulations 200] [--backend blas|naive] [--seed 1] [--komi 7.5]
+         [--pb-c-init 1.25] [--unvisited loss|parent]
 ```
+
+`--pb-c-init` and `--unvisited parent` are the run keys `pb_c_init` and
+`unvisited_parent_value = true`, for playing a network with a search
+setting other than the one it was trained with.
 
 Speaks GTP version 2 on stdin/stdout (`protocol_version`, `name`,
 `version`, `known_command`, `list_commands`, `quit`, `boardsize` — the

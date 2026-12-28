@@ -3,6 +3,7 @@
 #include <stdexcept>
 #include <string>
 #include "mzgo/config.hpp"
+#include "mzgo/mcts.hpp"
 
 using namespace mzgo;
 
@@ -26,18 +27,21 @@ static bool sameConfig(const RunConfig& a, const RunConfig& b) {
            a.leagueReplaceScore == b.leagueReplaceScore && a.leagueMinGames == b.leagueMinGames &&
            a.leagueValue == b.leagueValue && a.leagueNetworkWins == b.leagueNetworkWins && a.leagueResetOnReplace == b.leagueResetOnReplace &&
            a.leagueRandomSlots == b.leagueRandomSlots && a.leagueRandomValue == b.leagueRandomValue && a.noPassBefore == b.noPassBefore &&
-           a.reanalyseGames == b.reanalyseGames && a.valueTargetMix == b.valueTargetMix;
+           a.reanalyseGames == b.reanalyseGames && a.valueTargetMix == b.valueTargetMix &&
+           a.pbCInit == b.pbCInit && a.unvisitedParentValue == b.unvisitedParentValue;
 }
 
 static void test_defaults_round_trip() {
     RunConfig d;
     assert(sameConfig(parseConfigString(configToString(d)), d));
     assert(d.reanalyseGames == 0 && d.valueTargetMix == 0.0f);
+    assert(d.pbCInit == MctsConfig{}.pbCInit && d.unvisitedParentValue == MctsConfig{}.unvisitedParentValue);
     RunConfig c;  // non-default values, including floats that are not short decimals
     c.seed = 18446744073709551615ULL; c.komi = 7.5f; c.lrInit = 0.0123457f; c.weightDecay = 1e-5f;
     c.dirichletScale = 0.3f; c.backend = "naive"; c.rewardHead = true; c.symmetryAugment = true;
     c.maxMoves = 77; c.boardSize = 9; c.leagueNetworkWins = 1; c.leagueResetOnReplace = false;
     c.leagueRandomSlots = 2; c.leagueRandomValue = true; c.reanalyseGames = 7; c.valueTargetMix = 0.3f;
+    c.pbCInit = 0.6f; c.unvisitedParentValue = true;
     assert(sameConfig(parseConfigString(configToString(c)), c));
     assert(d.resolvedMaxMoves() == 50 && c.resolvedMaxMoves() == 77);
     std::printf("test_defaults_round_trip passed\n");
@@ -96,6 +100,7 @@ static void test_errors() {
     expectThrowsNaming("filters", "filters=x", false);
     expectThrowsNaming("filters", "filters=0", true);
     expectThrowsNaming("noise_fraction", "noise_fraction=1.5", true);
+    expectThrowsNaming("pb_c_init", "pb_c_init=0", true);
     expectThrowsNaming("lr_init", "lr_init=0", true);
     expectThrowsNaming("unroll_steps", "unroll_steps=0", true);
     // Ranges the trainer relies on.

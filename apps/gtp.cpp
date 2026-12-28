@@ -28,7 +28,7 @@ namespace {
 
 const char* const kUsage =
     "usage: mzgo_gtp --checkpoint CKPT [--simulations 200] [--backend blas|naive] [--seed 1]\n"
-    "                [--komi 7.5]\n"
+    "                [--komi 7.5] [--pb-c-init 1.25] [--unvisited loss|parent]\n"
     "\n"
     "Speaks GTP version 2 on stdin/stdout: protocol_version, name, version,\n"
     "known_command, list_commands, quit, boardsize (the checkpoint's size only),\n"
@@ -36,7 +36,9 @@ const char* const kUsage =
     "genmove searches --simulations simulations at temperature 0 with no root noise\n"
     "and never resigns. Positional superko, no suicide; after two passes in a row\n"
     "the game is over. --backend defaults to blas when built with it. --komi holds\n"
-    "until the controller sends komi.\n";
+    "until the controller sends komi. --pb-c-init is the search's exploration weight\n"
+    "c1; --unvisited sets the value of an unvisited move: a loss (the paper's\n"
+    "pseudocode) or the parent's mean value.\n";
 
 std::string baseName(const std::string& path) {
     const size_t slash = path.find_last_of('/');
@@ -79,6 +81,8 @@ int main(int argc, char** argv) {
     try {
         std::string checkpoint, backendName = blasAvailable() ? "blas" : "naive";
         int simulations = 200;
+        double pbCInit = MctsConfig{}.pbCInit;
+        bool unvisitedParent = false;
         long seed = 1;
         double komi = 7.5;
         for (int i = 1; i < argc; ++i) {
@@ -93,6 +97,12 @@ int main(int argc, char** argv) {
             if (name == "checkpoint") checkpoint = value;
             else if (name == "simulations") simulations = static_cast<int>(parseNumber(name, value, 1, 100000));
             else if (name == "backend") backendName = value;
+            else if (name == "pb-c-init") pbCInit = parseNumber(name, value, 0, 100);
+            else if (name == "unvisited") {
+                const std::string v = value;
+                if (v != "loss" && v != "parent") throw std::invalid_argument("--unvisited must be loss or parent");
+                unvisitedParent = v == "parent";
+            }
             else if (name == "seed") seed = static_cast<long>(parseNumber(name, value, 0, 2147483647.0));
             else if (name == "komi") komi = parseNumber(name, value, -1000, 1000);
             else throw std::invalid_argument("unknown option '" + arg + "'");
@@ -105,6 +115,8 @@ int main(int argc, char** argv) {
         const NetworkModel model(net, *backend);
         MctsConfig cfg;
         cfg.simulations = simulations;
+        cfg.pbCInit = static_cast<float>(pbCInit);
+        cfg.unvisitedParentValue = unvisitedParent;
         cfg.addNoise = false;
 
         auto player = std::make_unique<ReportingPlayer>(
@@ -112,8 +124,9 @@ int main(int argc, char** argv) {
         const ReportingPlayer* reporter = player.get();
         GtpEngine engine(std::move(player), n, static_cast<float>(komi), static_cast<uint64_t>(seed), nullptr,
                          [reporter](int action) { return reporter->detail(action); });
-        std::fprintf(stderr, "gtp: %s (%dx%d), %d simulations per move, komi %g, backend %s; reading GTP on stdin\n",
-                     checkpoint.c_str(), n, n, simulations, komi, backend->name());
+        std::fprintf(stderr, "gtp: %s (%dx%d), %d simulations per move, c1 %g, unvisited %s, komi %g, backend %s; "
+                     "reading GTP on stdin\n", checkpoint.c_str(), n, n, simulations, pbCInit,
+                     unvisitedParent ? "parent" : "loss", komi, backend->name());
 
         std::string line;
         while (!engine.quitRequested() && std::getline(std::cin, line)) {
