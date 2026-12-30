@@ -3005,6 +3005,27 @@ played `alphazero-go` 150, 200 and 250 on the same seeds as before:
 - One run of each arm, as with 400 simulations. The treatment's
   generations took the same time as the control's (about 20–23 minutes).
 
+### An eighth excursion with the setting: generations 1451–1550
+
+`9x9-s400p-s1` continued with the same schedule shifted by 100 generations,
+same settings. Generations 1540, 1545 and 1550 played the same matches on
+the same seeds:
+
+| Generations | Search in the match | `alphazero-go` 150 | 200 | 250 | Mean (900 games) |
+|---|---|---|---|---|---|
+| 1440–1450 | default | 0.850 | 0.760 | 0.763 | 0.791 |
+| 1540–1550 | default | 0.880 | 0.847 | 0.823 | 0.850 |
+| 1440–1450 | c1 0.6, parent's value | 0.880 | 0.817 | 0.793 | 0.830 |
+| 1540–1550 | c1 0.6, parent's value | 0.900 | 0.883 | 0.830 | 0.871 |
+
+- **The eighth excursion gained about 60 Elo:** +0.059 ± 0.018 with the
+  default search, +0.041 ± 0.018 with the setting (+0.050 ± 0.012 over
+  all 18 cells). The control's seventh gained nothing, so with the setting
+  excursions pay again, though less than the first one with it (about 95).
+- **`alphazero-go` 9×9 is running out as a yardstick.** Generation 1550
+  scores 0.82–0.83 against its last network; at these scores 100 games
+  resolve differences less well, and a stronger opponent is needed.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
