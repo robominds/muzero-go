@@ -3026,6 +3026,55 @@ the same seeds:
   scores 0.82–0.83 against its last network; at these scores 100 games
   resolve differences less well, and a stronger opponent is needed.
 
+### A ninth excursion: generations 1551–1650
+
+`9x9-s400p-s1` continued with the same schedule shifted by another 100
+generations. Generations 1640, 1645 and 1650 played the same matches on the
+same seeds as 1540–1550:
+
+| Generations | Search in the match | `alphazero-go` 150 | 200 | 250 | Mean (900 games) |
+|---|---|---|---|---|---|
+| 1540–1550 | default | 0.880 | 0.847 | 0.823 | 0.850 |
+| 1640–1650 | default | 0.917 | 0.857 | 0.830 | 0.868 |
+| 1540–1550 | c1 0.6, parent's value | 0.900 | 0.883 | 0.830 | 0.871 |
+| 1640–1650 | c1 0.6, parent's value | 0.897 | 0.913 | 0.850 | 0.887 |
+
+- **The ninth excursion gained about 25 Elo, which is not clearly a real
+  gain:** +0.018 ± 0.015 with the default search and +0.016 ± 0.014 with
+  the setting, each about one standard error. The eighth gained about 60.
+
+### KataGo as a second yardstick
+
+`alphazero-go` 9×9 is nearly used up as a yardstick (0.87–0.89 above), so
+the networks also played KataGo 1.19.0 with its
+`kata1-b18c384nbt-s9996604416` network at one visit per move
+(`maxVisits=1`, resignation off). Our engine used c1 0.6 with the parent's
+value at 200 simulations, with `--opening-plies 4` and komi 7.5, and it
+scored the games. KataGo's rules were
+`koPOSITIONALscoreAREAtaxNONEsui0button0`: positional superko and area
+scoring like ours, with suicide off. KataGo's `tromp-taylor` preset allows
+suicide, which our engine refuses. In a first 100-game trial under that
+preset, 6 of 300 games ended when KataGo played a suicide move, and those
+forfeits counted as our wins. With suicide off, every game ended with two
+passes. Each generation played the same 400 openings (seeds 921–924, 100
+games each):
+
+| Generation | Score (400 games) | Elo against KataGo |
+|---|---|---|
+| 1450 | 0.098 | −387 |
+| 1550 | 0.135 | −323 |
+| 1650 | 0.150 | −301 |
+
+- **KataGo agrees with `alphazero-go`.** Paired over the same openings,
+  1550 − 1450 is +0.037 ± 0.018, about 65 Elo (`alphazero-go` measured about
+  60). 1650 − 1550 is +0.015 ± 0.020, about 20 Elo (`alphazero-go` measured
+  about 25).
+- **It has room:** the network is still about 300 Elo below KataGo's raw
+  policy. 400 games take about 20 minutes on three cores and the GPU, and
+  at scores near 0.1 they resolve about 35 Elo per standard error.
+- **Excursions are paying less:** the last three gained about 95, 60 and
+  20 Elo, so repeating them is close to the end of what it gives.
+
 ## What changed because of these results
 
 - `configs/5x5.cfg` and `configs/9x9.cfg` set `reward_head = true`. The
